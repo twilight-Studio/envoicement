@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Decimal from "decimal.js";
 import { ArrowRight, Check, Download, FileCode2, FileText, Loader2, ScanLine, ShieldCheck } from "lucide-react";
 import { api, formatMoney, PROFILES, saveDownload } from "@/lib/api";
-import { InvoiceApiError, isCompletePreview, type ConvertPdfRequest, type FieldError, type InvoiceDraft, type PdfInspection, type PreviewResponse, type Profile } from "@/lib/invoice-api";
+import { InvoiceApiError, isCompletePreview, type ConvertPdfRequest, type FieldError, type InvoiceDraft, type PdfInspection, type PreviewResponse, type Profile, type ValidationResult } from "@/lib/invoice-api";
 import { InvoiceForm } from "@/components/invoice-form";
 import { PdfPreview } from "@/components/pdf-preview";
 import { SourceView } from "@/components/source-view";
@@ -83,6 +83,8 @@ export function ConversionWorkspace() {
   const [pdf, setPdf] = useState<File | undefined>();
   const [sourceXml, setSourceXml] = useState<File | undefined>();
   const [inspection, setInspection] = useState<PdfInspection | null>(null);
+  const [sourceValidation, setSourceValidation] = useState<ValidationResult | null>(null);
+  const [sourceValidationError, setSourceValidationError] = useState(false);
   const [draft, setDraft] = useState<InvoiceDraft | null>(null);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [mode, setMode] = useState<ConversionMode>("reviewed");
@@ -91,6 +93,7 @@ export function ConversionWorkspace() {
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<unknown>(null);
+  const [errorContext, setErrorContext] = useState<Busy>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const revision = useRef(0);
   const pending = useRef<AbortController | null>(null);
@@ -103,6 +106,7 @@ export function ConversionWorkspace() {
     setBusy(null);
     setReviewed(false);
     setError(null);
+    setErrorContext(null);
     setSuccess(null);
     if (clearPreview) setPreview(null);
   }
@@ -112,6 +116,8 @@ export function ConversionWorkspace() {
     if (kind === "pdf") setPdf(files[0]);
     else setSourceXml(files[0]);
     setInspection(null);
+    setSourceValidation(null);
+    setSourceValidationError(false);
     setDraft(null);
     setMode("reviewed");
     setReuseProfile("auto");
@@ -121,6 +127,8 @@ export function ConversionWorkspace() {
     if (!pdf) return;
     invalidate();
     setInspection(null);
+    setSourceValidation(null);
+    setSourceValidationError(false);
     setDraft(null);
     setReuseProfile("auto");
     const current = revision.current;
@@ -133,8 +141,18 @@ export function ConversionWorkspace() {
       setInspection(result);
       setDraft(result.draft);
       setMode(result.draft ? "reviewed" : "preserve");
+      if (result.source === "supplied-xml" && sourceXml) {
+        try {
+          const validation = await api.validate(sourceXml, controller.signal);
+          if (current !== revision.current || controller.signal.aborted) return;
+          setSourceValidation(validation);
+        } catch {
+          if (current !== revision.current || controller.signal.aborted) return;
+          setSourceValidationError(true);
+        }
+      }
     } catch (cause) {
-      if (current === revision.current && !controller.signal.aborted) setError(cause);
+      if (current === revision.current && !controller.signal.aborted) { setError(cause); setErrorContext("inspection"); }
     } finally {
       if (current === revision.current) { setBusy(null); pending.current = null; }
     }
@@ -152,18 +170,23 @@ export function ConversionWorkspace() {
       if (current !== revision.current || controller.signal.aborted) return;
       setPreview(result);
     } catch (cause) {
-      if (current === revision.current && !controller.signal.aborted) setError(cause);
+      if (current === revision.current && !controller.signal.aborted) { setError(cause); setErrorContext("preview"); }
     } finally {
       if (current === revision.current) { setBusy(null); pending.current = null; }
     }
   }
 
   const xmlAvailable = inspection !== null && inspection.source !== "pdf-text-or-ocr";
+  const sourceXmlInvalid = inspection?.source === "supplied-xml" && sourceValidation?.valid === false;
+  const preserveAvailable = xmlAvailable && !sourceXmlInvalid;
   const complete = preview !== null && isCompletePreview(preview);
-  const canExport = !!pdf && !!inspection && reviewed && !busy && (mode === "preserve" ? xmlAvailable : complete);
+  const canExport = !!pdf && !!inspection && reviewed && !busy && (mode === "preserve" ? preserveAvailable : complete);
   const selectedProfile = PROFILES.find(option => option.value === (mode === "reviewed" ? profile : reuseProfile));
   const fieldErrors: FieldError[] = error instanceof InvoiceApiError && Array.isArray(error.detail) ? error.detail : preview?.invoice_errors ?? [];
   const sourceLabel = inspection?.source === "supplied-xml" ? "Supplied XML" : inspection?.source === "embedded-xml" ? "Embedded XML" : "PDF text / OCR";
+  const automaticOutput = inspection && inspection.source !== "pdf-text-or-ocr" && inspection.view.syntax === "ubl"
+    ? "The original UBL XML will download."
+    : "A PDF with the original CII XML will download.";
 
   async function exportInvoice() {
     if (!canExport || !pdf || !inspection) return;
@@ -180,6 +203,7 @@ export function ConversionWorkspace() {
     const controller = new AbortController();
     pending.current = controller;
     setError(null);
+    setErrorContext(null);
     setSuccess(null);
     setBusy("export");
     try {
@@ -187,9 +211,9 @@ export function ConversionWorkspace() {
       if (current !== revision.current || controller.signal.aborted) return;
       saveDownload(result);
       setSuccess(`${result.filename} is ready. Your download has started.`);
-      addActivity({ title: "PDF converted", detail: `${pdf.name} · ${mode === "preserve" ? "Original XML preserved" : selectedProfile?.label ?? profile}`, type: "converted" });
+      addActivity({ title: result.mediaType === "application/pdf" ? "PDF converted" : "XML downloaded", detail: `${pdf.name} · ${mode === "preserve" ? "Original XML preserved" : selectedProfile?.label ?? profile}`, type: "converted" });
     } catch (cause) {
-      if (current === revision.current && !controller.signal.aborted) setError(cause);
+      if (current === revision.current && !controller.signal.aborted) { setError(cause); setErrorContext("export"); }
     } finally {
       if (current === revision.current) { setBusy(null); pending.current = null; }
     }
@@ -206,14 +230,13 @@ export function ConversionWorkspace() {
     <section className={`card ${styles.uploadSection}`} aria-labelledby="upload-heading">
       <div className={styles.sectionHeading}><div><span className="eyebrow">START WITH YOUR DOCUMENT</span><h2 id="upload-heading">Upload an invoice</h2></div><span className="badge">PDF → PDF or XML</span></div>
       <div className={styles.uploadGrid}>
-        <div><div className={styles.uploadLabel}><FileText size={17} /><span>Original PDF</span><span className={styles.required}>Required</span></div><FileDropzone files={pdf ? [pdf] : []} onFiles={files => changeSource("pdf", files)} accept=".pdf,application/pdf" label="Drop your invoice PDF here" description="or click to browse · PDF file" /></div>
-        <div><div className={styles.uploadLabel}><FileCode2 size={17} /><span>Source invoice XML</span><span className={styles.optional}>Optional</span></div><FileDropzone files={sourceXml ? [sourceXml] : []} onFiles={files => changeSource("xml", files)} accept=".xml,application/xml,text/xml" label="Add a matching XML file" description="CII or UBL · takes priority over embedded XML" /></div>
+        <div><div className={styles.uploadLabel}><FileText size={17} /><span>Original invoice PDF</span><span className={styles.required}>Required</span></div><FileDropzone files={pdf ? [pdf] : []} onFiles={files => changeSource("pdf", files)} accept=".pdf,application/pdf" label="Drop your invoice PDF here" description="The readable invoice you want to convert" /></div>
+        <div><div className={styles.uploadLabel}><FileCode2 size={17} /><span>Matching invoice XML</span><span className={styles.optional}>Optional</span></div><FileDropzone files={sourceXml ? [sourceXml] : []} onFiles={files => changeSource("xml", files)} accept=".xml,application/xml,text/xml" label="Add XML only if you have it" description="CII or UBL for this same invoice" /></div>
       </div>
-      <div className={styles.uploadFooter}><p>We inspect supplied XML first, then embedded XML, then the PDF text.</p><button className="button button-primary" onClick={inspect} disabled={!pdf || busy !== null}>{busy === "inspection" ? <Loader2 className="spinner" size={17} /> : <ScanLine size={17} />}{busy === "inspection" ? "Inspecting document…" : inspection ? "Inspect again" : "Inspect document"}<ArrowRight size={16} /></button></div>
+      <div className={styles.uploadFooter}><p>A PDF is enough. A separate XML overrides XML inside the PDF; leave it empty to use the PDF’s own data or extracted text.</p><button className="button button-primary" onClick={inspect} disabled={!pdf || busy !== null}>{busy === "inspection" ? <Loader2 className="spinner" size={17} /> : <ScanLine size={17} />}{busy === "inspection" ? "Inspecting document…" : inspection ? "Inspect again" : "Inspect document"}<ArrowRight size={16} /></button></div>
     </section>
 
-    {error != null && <ApiError error={error} />}
-    {success && <Notice tone="success">{success}</Notice>}
+    {error != null && errorContext === "inspection" && <ApiError error={error} />}
 
     {pdf ? <div className={styles.reviewGrid}>
       <aside className={styles.originalPane}>
@@ -231,9 +254,11 @@ export function ConversionWorkspace() {
             {inspection.warnings.length > 0 && <Notice tone="warning"><strong>{inspection.warnings.length} {inspection.warnings.length === 1 ? "item needs" : "items need"} your attention</strong><ul className={styles.warnings}>{inspection.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}</ul></Notice>}
             {inspection.warnings.length === 0 && <Notice tone="info">No extraction warnings were returned. Review the source and amounts before exporting.</Notice>}
             <fieldset className={styles.modeFieldset}><legend>Choose how to convert</legend>
-              <label className={`${styles.modeOption} ${mode === "reviewed" ? styles.selectedOption : ""}`}><input type="radio" name="conversion-mode" value="reviewed" checked={mode === "reviewed"} disabled={draft === null} onChange={() => { invalidate(false); setMode("reviewed"); }} /><span><strong>Use reviewed invoice details</strong><small>Make corrections and generate XML for your chosen profile.</small></span></label>
-              <label className={`${styles.modeOption} ${mode === "preserve" ? styles.selectedOption : ""}`}><input type="radio" name="conversion-mode" value="preserve" checked={mode === "preserve"} disabled={!xmlAvailable} onChange={() => { invalidate(false); setMode("preserve"); }} /><span><strong>Preserve the original XML</strong><small>{xmlAvailable ? "Keep the source XML unchanged with a compatible output profile." : "Available when supplied or embedded invoice XML is found."}</small></span></label>
+              <label className={`${styles.modeOption} ${mode === "reviewed" ? styles.selectedOption : ""}`}><input type="radio" name="conversion-mode" value="reviewed" checked={mode === "reviewed"} disabled={draft === null} onChange={() => { invalidate(false); setMode("reviewed"); }} /><span><strong>Use reviewed invoice details</strong><small>Correct the form below, preview it, then create new XML for the selected profile. The original XML is replaced.</small></span></label>
+              <label className={`${styles.modeOption} ${mode === "preserve" ? styles.selectedOption : ""}`}><input type="radio" name="conversion-mode" value="preserve" checked={mode === "preserve"} disabled={!preserveAvailable} onChange={() => { invalidate(false); setMode("preserve"); }} /><span><strong>Preserve the original XML</strong><small>{sourceXmlInvalid ? "This XML failed validation and cannot be preserved." : xmlAvailable ? "Keep supplied or embedded XML unchanged. Form edits are ignored; only compatible output profiles are available." : "Available when the PDF contains invoice XML or you upload matching XML."}</small></span></label>
             </fieldset>
+            {sourceXmlInvalid && <Notice tone="warning"><strong>The uploaded XML failed validation, so it cannot be preserved.</strong><ul className={styles.warnings}>{sourceValidation?.issues.filter(issue => issue.severity === "error").slice(0, 3).map((issue, index) => <li key={`${issue.code}-${index}`}><b>{issue.code}</b> — {issue.message}</li>)}</ul><p>Remove the XML to use the data embedded in the PDF, or correct the reviewed details and create new XML.</p></Notice>}
+            {sourceValidationError && <Notice tone="warning">The supplied XML could not be checked yet. Export will validate it before any download.</Notice>}
             {draft === null && <Notice tone="warning">This source cannot be mapped reliably to an editable invoice. Review its original structured data below. You can preserve compatible XML; no replacement draft has been created.</Notice>}
           </section>
 
@@ -248,6 +273,7 @@ export function ConversionWorkspace() {
 
           {mode === "reviewed" && draft !== null && <>
             <section className={`card ${styles.section}`}><div className={styles.sectionHeading}><div><span className="eyebrow">MAKE IT ACCURATE</span><h2>Invoice details</h2></div><span className="badge">Review required</span></div><InvoiceForm value={draft} errors={fieldErrors} onChange={value => { invalidate(); setDraft(value); }} /><div className={styles.previewActions}><p>Every edit clears the previous preview and review confirmation.</p><button className="button button-secondary" onClick={refreshPreview} disabled={busy !== null}>{busy === "preview" ? <Loader2 className="spinner" size={16} /> : <ScanLine size={16} />}{busy === "preview" ? "Calculating preview…" : preview ? "Refresh preview" : "Preview & calculate"}</button></div>
+              {error != null && errorContext === "preview" && <ApiError error={error} />}
               {preview && <Notice tone={complete ? "success" : "warning"}>{complete ? "The reviewed draft is complete. Check the totals below and confirm your review." : `${preview.invoice_errors.length} invoice ${preview.invoice_errors.length === 1 ? "field needs" : "fields need"} attention. Correct the details and refresh the preview.`}</Notice>}
             </section>
             <AmountComparison inspection={inspection} preview={preview} />
@@ -256,12 +282,15 @@ export function ConversionWorkspace() {
 
           <section className={`card ${styles.section} ${styles.exportSection}`} aria-labelledby="export-heading">
             <div className={styles.sectionHeading}><div><span className="eyebrow">READY WHEN YOU ARE</span><h2 id="export-heading">Convert & download</h2></div><span className={styles.smallIcon}><Download size={20} /></span></div>
-            <Field label="Output profile" hint={mode === "preserve" && reuseProfile === "auto" ? "Match the existing XML. CII can produce a hybrid PDF; UBL is returned as original XML." : selectedProfile?.description}>
+            <Field label="Output profile" hint={mode === "preserve" && reuseProfile === "auto" ? automaticOutput : selectedProfile?.description}>
               {mode === "reviewed" ? <select value={profile} onChange={event => { invalidate(false); setProfile(event.target.value as Profile); }}>{PROFILES.map(option => <option key={option.value} value={option.value}>{option.label} · {option.format}</option>)}</select> : <select value={reuseProfile} onChange={event => { invalidate(false); setReuseProfile(event.target.value as Profile | "auto"); }}><option value="auto">Automatic · preserve matching profile</option>{PROFILES.filter(option => compatibleProfiles(inspection).includes(option.value)).map(option => <option key={option.value} value={option.value}>{option.label} · {option.format}</option>)}</select>}
             </Field>
             {mode === "preserve" && <Notice tone="info">The original XML is reused unchanged. Edits in the reviewed draft are not applied. The server checks profile compatibility and validates the XML before export.</Notice>}
-            <label className={styles.reviewCheckbox}><input type="checkbox" checked={reviewed} disabled={busy !== null || (mode === "reviewed" ? !complete : !xmlAvailable)} onChange={event => setReviewed(event.target.checked)} /><span><strong>I have reviewed the invoice</strong><small>I compared the original PDF with {mode === "preserve" ? "the original structured XML" : "the reviewed details and calculated totals"}, including warnings, unknown values, and any differences.</small></span></label>
+            <label className={styles.reviewCheckbox}><input type="checkbox" checked={reviewed} disabled={busy !== null || (mode === "reviewed" ? !complete : !preserveAvailable)} onChange={event => setReviewed(event.target.checked)} /><span><strong>I have reviewed the invoice</strong><small>I compared the original PDF with {mode === "preserve" ? "the original structured XML" : "the reviewed details and calculated totals"}, including warnings, unknown values, and any differences.</small></span></label>
             {mode === "reviewed" && !complete && <p className={styles.helper}>Create a complete, current preview to enable the review confirmation.</p>}
+            {mode === "preserve" && sourceXmlInvalid && <Notice tone="warning">The supplied XML fails invoice rules, so export is unavailable. Remove it to use the PDF’s embedded XML, or fix the invoice in reviewed mode.</Notice>}
+            {error != null && errorContext === "export" && <ApiError error={error} />}
+            {success && <Notice tone="success">{success}</Notice>}
             <button className={`button button-primary ${styles.exportButton}`} onClick={exportInvoice} disabled={!canExport}>{busy === "export" ? <Loader2 className="spinner" size={17} /> : <Download size={17} />}{busy === "export" ? "Converting invoice…" : "Convert & download"}<ArrowRight size={16} /></button>
             <p className={styles.exportNote}>PDF output retains your uploaded pages. PDF/A normalization can change their rendering; check the downloaded result.</p>
           </section>
