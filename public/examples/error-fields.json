@@ -1,0 +1,52 @@
+{
+  "detail": [
+    {
+      "loc": [
+        "body",
+        "number"
+      ],
+      "msg": "Field required",
+      "type": "missing"
+    },
+    {
+      "loc": [
+        "body",
+        "issue_date"
+      ],
+      "msg": "Field required",
+      "type": "missing"
+    },
+    {
+      "loc": [
+        "body",
+        "currency"
+      ],
+      "msg": "Field required",
+      "type": "missing"
+    },
+    {
+      "loc": [
+        "body",
+        "seller"
+      ],
+      "msg": "Field required",
+      "type": "missing"
+    },
+    {
+      "loc": [
+        "body",
+        "buyer"
+      ],
+      "msg": "Field required",
+      "type": "missing"
+    },
+    {
+      "loc": [
+        "body",
+        "lines"
+      ],
+      "msg": "Field required",
+      "type": "missing"
+    }
+  ]
+}

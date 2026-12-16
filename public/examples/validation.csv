@@ -1,0 +1,3 @@
+file,status,profile,number,seller,currency,gross,issues
+invoice-ubl.xml,valid,xrechnung-ubl,DEMO-2026-001,Beispiel GmbH,EUR,119.00,
+unrecognized.xml,invalid,,,,,,unsupported_xml

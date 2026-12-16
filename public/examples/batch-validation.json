@@ -1,0 +1,34 @@
+{
+  "results": [
+    {
+      "file": "invoice-ubl.xml",
+      "profile": "xrechnung-ubl",
+      "syntax": "ubl",
+      "guideline_id": "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+      "valid": true,
+      "issues": [],
+      "checks": [
+        "xml-schema",
+        "en16931-or-declared-profile"
+      ],
+      "invoice": {
+        "number": "DEMO-2026-001",
+        "seller": "Beispiel GmbH",
+        "currency": "EUR",
+        "gross": "119.00"
+      }
+    },
+    {
+      "file": "unrecognized.xml",
+      "valid": false,
+      "issues": [
+        {
+          "severity": "error",
+          "code": "unsupported_xml",
+          "message": "The XML is not a supported CII or UBL invoice or credit note.",
+          "location": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+{
+  "source": "pdf-text-or-ocr",
+  "review_required": true,
+  "draft": {
+    "number": "DEMO-2026-001",
+    "issue_date": "2026-12-16",
+    "due_date": "2026-12-30",
+    "supply_date": "2026-12-15",
+    "currency": "EUR",
+    "buyer_reference": "ABT-1",
+    "payment_terms": "Zahlbar in 14 Tagen",
+    "seller": {
+      "name": "Beispiel GmbH",
+      "street": "Hauptstraße 12",
+      "city": "Berlin",
+      "postal_code": "10115",
+      "country_code": "DE",
+      "vat_id": "DE123456789",
+      "email": "rechnung@example.com",
+      "electronic_address": "9482348239846",
+      "electronic_address_scheme": "0088",
+      "contact_name": "Max Muster",
+      "phone": "+493055501020"
+    },
+    "buyer": {
+      "name": "Testkunde GmbH",
+      "street": "Musterweg 2",
+      "city": "Hamburg",
+      "postal_code": "20095",
+      "country_code": "DE",
+      "electronic_address": "5790000435968",
+      "electronic_address_scheme": "0088"
+    },
+    "lines": [
+      {
+        "description": "Beratung",
+        "quantity": "2",
+        "unit_code": "HUR",
+        "unit_price": "50.00",
+        "tax_category": "S",
+        "tax_rate": "19"
+      }
+    ],
+    "payment": {
+      "means_code": "58",
+      "iban": "DE89370400440532013000",
+      "reference": "DEMO-2026-001"
+    },
+    "document_type": "380"
+  },
+  "warnings": [
+    "Review all extracted values against the source PDF before exporting."
+  ],
+  "source_totals": {
+    "net": "100.00",
+    "tax": "19.00",
+    "gross": "119.00",
+    "due": "119.00"
+  },
+  "source_line_nets": [
+    "100.00"
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "Rechnung\nRechnungsnummer                          Rechnungsdatum\nDEMO-2026-001                            16.12.2026\nFällig am               Leistungsdatum                        Währung\n30.12.2026              15.12.2026                            EUR\nKäuferreferenz\nABT-1\n\nRechnungssteller                         Rechnungsempfänger\nName                                     Name\nBeispiel GmbH                            Testkunde GmbH\nStraße                                   Straße\nHauptstraße 12                           Musterweg 2\nPostleitzahl                             Postleitzahl\n10115                                    20095\nOrt                                      Ort\nBerlin                                   Hamburg\nLand                                     Land\nDE                                       DE\nUSt-IdNr.\nDE123456789\nKontakt\nMax Muster\nE-Mail\nrechnung@example.com\nTelefon\n+493055501020\nElektronische Adresse                    Elektronische Adresse\n9482348239846                            5790000435968\nAdressschema                             Adressschema\n0088                                     0088\n\n\n    Beschreibung                     Menge        Einheit    Einzelpreis     USt. %        Netto\n\n    Beratung                               2        HUR             50,00       19        100,00\n\nUSt.-Kategorie\nS\n\n\n                                               Nettobetrag                            100,00 EUR\n\n                                               Umsatzsteuer                            19,00 EUR\n\n                                               Gesamtbetrag                           119,00 EUR\n\n                                               Zahlbetrag                             119,00 EUR\n\nSteuerübersicht\nKategorie               Bemessungsgrundlage                   Steuerbetrag\nS · 19 %                100,00 EUR                            19,00 EUR\n\n\n\n\n                                                                                            Seite 1",
+      "method": "text"
+    },
+    {
+      "page": 2,
+      "text": "Rechnung                                       DEMO-2026-001\n\n\nZahlung\nZahlungsart (Code)    IBAN\n58                    DE89370400440532013000\nVerwendungszweck\nDEMO-2026-001\nZahlungsbedingungen\nZahlbar in 14 Tagen\n\n\n\n\n                                                       Seite 2",
+      "method": "text"
+    }
+  ],
+  "evidence": {
+    "document_type": {
+      "page": 1,
+      "text": "Rechnung"
+    },
+    "number": {
+      "page": 1,
+      "text": "Rechnungsnummer                          Rechnungsdatum\nDEMO-2026-001                            16.12.2026"
+    },
+    "issue_date": {
+      "page": 1,
+      "text": "Rechnungsnummer                          Rechnungsdatum\nDEMO-2026-001                            16.12.2026"
+    },
+    "due_date": {
+      "page": 1,
+      "text": "Fällig am               Leistungsdatum                        Währung\n30.12.2026              15.12.2026                            EUR"
+    },
+    "supply_date": {
+      "page": 1,
+      "text": "Fällig am               Leistungsdatum                        Währung\n30.12.2026              15.12.2026                            EUR"
+    },
+    "buyer_reference": {
+      "page": 1,
+      "text": "Käuferreferenz\nABT-1"
+    },
+    "payment_terms": {
+      "page": 2,
+      "text": "Zahlungsbedingungen\nZahlbar in 14 Tagen"
+    },
+    "currency": {
+      "page": 1,
+      "text": "Fällig am               Leistungsdatum                        Währung\n30.12.2026              15.12.2026                            EUR"
+    },
+    "payment.iban": {
+      "page": 2,
+      "text": "Zahlungsart (Code)    IBAN\n58                    DE89370400440532013000"
+    },
+    "payment.means_code": {
+      "page": 2,
+      "text": "Zahlungsart (Code)    IBAN\n58                    DE89370400440532013000"
+    },
+    "payment.reference": {
+      "page": 2,
+      "text": "Verwendungszweck\nDEMO-2026-001"
+    },
+    "totals.net": {
+      "page": 1,
+      "text": "Beschreibung                     Menge        Einheit    Einzelpreis     USt. %        Netto\nBeratung                               2        HUR             50,00       19        100,00"
+    },
+    "totals.tax": {
+      "page": 1,
+      "text": "Umsatzsteuer                            19,00 EUR"
+    },
+    "totals.gross": {
+      "page": 1,
+      "text": "Gesamtbetrag                           119,00 EUR"
+    },
+    "totals.due": {
+      "page": 1,
+      "text": "Zahlbetrag                             119,00 EUR"
+    },
+    "seller.name": {
+      "page": 1,
+      "text": "Beispiel GmbH                            Testkunde GmbH"
+    },
+    "seller.street": {
+      "page": 1,
+      "text": "Hauptstraße 12                           Musterweg 2"
+    },
+    "seller.postal_code": {
+      "page": 1,
+      "text": "10115                                    20095"
+    },
+    "seller.city": {
+      "page": 1,
+      "text": "Berlin                                   Hamburg"
+    },
+    "seller.country_code": {
+      "page": 1,
+      "text": "DE                                       DE"
+    },
+    "seller.vat_id": {
+      "page": 1,
+      "text": "DE123456789"
+    },
+    "seller.contact_name": {
+      "page": 1,
+      "text": "Max Muster"
+    },
+    "seller.email": {
+      "page": 1,
+      "text": "rechnung@example.com"
+    },
+    "seller.phone": {
+      "page": 1,
+      "text": "+493055501020"
+    },
+    "seller.electronic_address": {
+      "page": 1,
+      "text": "9482348239846                            5790000435968"
+    },
+    "seller.electronic_address_scheme": {
+      "page": 1,
+      "text": "0088                                     0088"
+    },
+    "buyer.name": {
+      "page": 1,
+      "text": "Beispiel GmbH                            Testkunde GmbH"
+    },
+    "buyer.street": {
+      "page": 1,
+      "text": "Hauptstraße 12                           Musterweg 2"
+    },
+    "buyer.postal_code": {
+      "page": 1,
+      "text": "10115                                    20095"
+    },
+    "buyer.city": {
+      "page": 1,
+      "text": "Berlin                                   Hamburg"
+    },
+    "buyer.country_code": {
+      "page": 1,
+      "text": "DE                                       DE"
+    },
+    "buyer.electronic_address": {
+      "page": 1,
+      "text": "9482348239846                            5790000435968"
+    },
+    "buyer.electronic_address_scheme": {
+      "page": 1,
+      "text": "0088                                     0088"
+    },
+    "lines.0": {
+      "page": 1,
+      "text": "Beratung                               2        HUR             50,00       19        100,00"
+    },
+    "lines.0.tax_category": {
+      "page": 1,
+      "text": "USt.-Kategorie\nS"
+    }
+  }
+}

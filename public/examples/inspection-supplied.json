@@ -1,0 +1,137 @@
+{
+  "source": "supplied-xml",
+  "review_required": true,
+  "draft": {
+    "number": "DEMO-2026-001",
+    "issue_date": "2026-12-16",
+    "due_date": "2026-12-30",
+    "supply_date": "2026-12-15",
+    "currency": "EUR",
+    "buyer_reference": "ABT-1",
+    "payment_terms": "Zahlbar in 14 Tagen",
+    "seller": {
+      "name": "Beispiel GmbH",
+      "street": "Hauptstraße 12",
+      "city": "Berlin",
+      "postal_code": "10115",
+      "country_code": "DE",
+      "vat_id": "DE123456789",
+      "email": "rechnung@example.com",
+      "electronic_address": "9482348239846",
+      "electronic_address_scheme": "0088",
+      "contact_name": "Max Muster",
+      "phone": "+493055501020"
+    },
+    "buyer": {
+      "name": "Testkunde GmbH",
+      "street": "Musterweg 2",
+      "city": "Hamburg",
+      "postal_code": "20095",
+      "country_code": "DE",
+      "electronic_address": "5790000435968",
+      "electronic_address_scheme": "0088"
+    },
+    "lines": [
+      {
+        "description": "Beratung",
+        "quantity": "2",
+        "unit_code": "HUR",
+        "unit_price": "50.00",
+        "tax_category": "S",
+        "tax_rate": "19"
+      }
+    ],
+    "payment": {
+      "means_code": "58",
+      "iban": "DE89370400440532013000",
+      "reference": "DEMO-2026-001"
+    },
+    "document_type": "380"
+  },
+  "warnings": [
+    "Review the extracted fields and totals against the original invoice before exporting."
+  ],
+  "source_totals": {
+    "line_net": "100.00",
+    "net": "100.00",
+    "tax": "19.00",
+    "gross": "119.00",
+    "due": "119.00"
+  },
+  "source_line_nets": [
+    "100.00"
+  ],
+  "view": {
+    "syntax": "ubl",
+    "document_kind": "invoice",
+    "profile": "xrechnung-ubl",
+    "guideline_id": "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+    "invoice": {
+      "lines": [
+        {
+          "id": "1",
+          "quantity": "2",
+          "net_amount": "100.00",
+          "unit_price": "50.00",
+          "name": "Beratung",
+          "tax_category": "S",
+          "tax_rate": "19",
+          "description": "Beratung",
+          "unit_code": "HUR"
+        }
+      ],
+      "allowances_charges": [],
+      "number": "DEMO-2026-001",
+      "document_type": "380",
+      "seller": {
+        "name": "Beispiel GmbH",
+        "vat_id": "DE123456789",
+        "electronic_address_scheme": "0088",
+        "contact_name": "Max Muster",
+        "phone": "+493055501020",
+        "email": "rechnung@example.com",
+        "electronic_address": "9482348239846",
+        "street": "Hauptstraße 12",
+        "postal_code": "10115",
+        "city": "Berlin",
+        "country_code": "DE"
+      },
+      "buyer": {
+        "name": "Testkunde GmbH",
+        "electronic_address_scheme": "0088",
+        "electronic_address": "5790000435968",
+        "street": "Musterweg 2",
+        "postal_code": "20095",
+        "city": "Hamburg",
+        "country_code": "DE"
+      },
+      "payment": {
+        "means_code": "58",
+        "reference": "DEMO-2026-001",
+        "iban": "DE89370400440532013000"
+      },
+      "currency": "EUR",
+      "issue_date": "2026-12-16",
+      "supply_date": "2026-12-15",
+      "due_date": "2026-12-30",
+      "buyer_reference": "ABT-1",
+      "payment_terms": "Zahlbar in 14 Tagen"
+    },
+    "totals": {
+      "line_net": "100.00",
+      "net": "100.00",
+      "tax": "19.00",
+      "gross": "119.00",
+      "due": "119.00"
+    },
+    "taxes": [
+      {
+        "category": "S",
+        "rate": "19",
+        "taxable": "100.00",
+        "tax": "19.00"
+      }
+    ],
+    "attachments": []
+  }
+}

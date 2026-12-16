@@ -1,0 +1,49 @@
+{
+  "invoice": {
+    "number": "DEMO-2026-001",
+    "issue_date": "2026-12-16",
+    "due_date": "2026-12-30",
+    "supply_date": "2026-12-15",
+    "currency": "EUR",
+    "buyer_reference": "ABT-1",
+    "seller": {
+      "name": "Beispiel GmbH",
+      "street": "Hauptstraße 12",
+      "city": "Berlin",
+      "postal_code": "10115",
+      "country_code": "DE",
+      "vat_id": "DE123456789",
+      "contact_name": "Max Muster",
+      "email": "rechnung@example.com",
+      "phone": "+493055501020",
+      "electronic_address": "9482348239846",
+      "electronic_address_scheme": "0088"
+    },
+    "buyer": {
+      "name": "Testkunde GmbH",
+      "street": "Musterweg 2",
+      "city": "Hamburg",
+      "postal_code": "20095",
+      "country_code": "DE",
+      "electronic_address": "5790000435968",
+      "electronic_address_scheme": "0088"
+    },
+    "lines": [
+      {
+        "description": "Beratung",
+        "quantity": "2",
+        "unit_code": "HUR",
+        "unit_price": "50.00",
+        "tax_category": "S",
+        "tax_rate": "19"
+      }
+    ],
+    "payment_terms": "Zahlbar in 14 Tagen",
+    "payment": {
+      "means_code": "58",
+      "iban": "DE89370400440532013000",
+      "reference": "DEMO-2026-001"
+    }
+  },
+  "profile": "zugferd-en16931"
+}

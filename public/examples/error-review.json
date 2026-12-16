@@ -1,0 +1,6 @@
+{
+  "detail": {
+    "code": "REVIEW_REQUIRED",
+    "message": "Inspect the PDF and submit the reviewed invoice JSON, or supply matching invoice XML."
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "detail": {
+    "code": "EXPORT_VALIDATION_FAILED",
+    "message": "Review the invoice and correct the failed rules.",
+    "validation": {
+      "profile": "peppol-ubl",
+      "syntax": "ubl",
+      "guideline_id": "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+      "valid": false,
+      "issues": [
+        {
+          "severity": "error",
+          "code": "PEPPOL-EN16931-R003",
+          "message": "[PEPPOL-EN16931-R003]-A buyer reference or purchase order reference MUST be provided.",
+          "location": "/*:Invoice[namespace-uri()='urn:oasis:names:specification:ubl:schema:xsd:Invoice-2'][1]"
+        },
+        {
+          "severity": "error",
+          "code": "DE-R-015",
+          "message": "[DE-R-015]-If both supplier and customer are located in Germany, the element \"Buyer reference\" (BT-10) shall be provided.",
+          "location": "/*:Invoice[namespace-uri()='urn:oasis:names:specification:ubl:schema:xsd:Invoice-2'][1]"
+        }
+      ],
+      "checks": [
+        "xml-schema",
+        "en16931-or-declared-profile",
+        "peppol-bis-billing"
+      ]
+    }
+  }
+}

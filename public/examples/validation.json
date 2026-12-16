@@ -1,0 +1,18 @@
+{
+  "valid": true,
+  "issues": [],
+  "profile": "zugferd-en16931",
+  "syntax": "cii",
+  "guideline_id": "urn:cen.eu:en16931:2017",
+  "checks": [
+    "xml-schema",
+    "en16931-or-declared-profile",
+    "factur-x-pdf-container"
+  ],
+  "invoice": {
+    "number": "DEMO-2026-001",
+    "seller": "Beispiel GmbH",
+    "currency": "EUR",
+    "gross": "119.00"
+  }
+}

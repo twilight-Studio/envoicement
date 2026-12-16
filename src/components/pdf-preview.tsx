@@ -1,0 +1,102 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { FileText, LoaderCircle } from "lucide-react";
+import type { PDFDocumentProxy, PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
+import type { FieldBox } from "@/lib/invoice-api";
+import { getFieldLabel } from "./invoice-form";
+import styles from "./editor.module.css";
+
+function PdfPage({ pdf, pageNumber, fields, onFieldClick, interactiveDisabled, selectedField }: {
+  pdf: PDFDocumentProxy; pageNumber: number; fields: FieldBox[]; onFieldClick?: (field: string) => void; interactiveDisabled?: boolean; selectedField?: string | null;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(640);
+  const [size, setSize] = useState({ width: 595.28, height: 841.89 });
+  const [renderedPdf, setRenderedPdf] = useState<PDFDocumentProxy>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(entries => { const next = entries[0]?.contentRect.width; if (next) setWidth(Math.round(next)); });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    let disposed = false;
+    let renderTask: RenderTask | undefined;
+    setError(undefined);
+    void (async () => {
+      const page = await pdf.getPage(pageNumber);
+      if (disposed || !canvasRef.current) return;
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: width / base.width * Math.min(window.devicePixelRatio || 1, 2) });
+      const nextCanvas = document.createElement("canvas");
+      const context = nextCanvas.getContext("2d");
+      if (!context) throw new Error("Your browser could not render this PDF.");
+      nextCanvas.width = Math.ceil(viewport.width);
+      nextCanvas.height = Math.ceil(viewport.height);
+      renderTask = page.render({ canvas: nextCanvas, canvasContext: context, viewport });
+      await renderTask.promise;
+      if (disposed || !canvasRef.current) return;
+      const canvas = canvasRef.current;
+      canvas.width = nextCanvas.width;
+      canvas.height = nextCanvas.height;
+      canvas.getContext("2d")?.drawImage(nextCanvas, 0, 0);
+      setSize({ width: base.width, height: base.height });
+      setRenderedPdf(pdf);
+    })().catch((cause: unknown) => { if (!disposed && !(cause instanceof Error && cause.name === "RenderingCancelledException")) setError(cause instanceof Error ? cause.message : "Unable to render this page."); });
+    return () => { disposed = true; renderTask?.cancel(); };
+  }, [pdf, pageNumber, width]);
+  return <div className={styles.pageWrap}>
+    <div ref={containerRef} className={styles.pdfPage} style={{ aspectRatio: `${size.width} / ${size.height}` }} aria-label={`Invoice page ${pageNumber}`}>
+      <canvas ref={canvasRef} className={styles.pdfCanvas} aria-label={`PDF page ${pageNumber}`} role="img" />
+      {!renderedPdf && !error && <div className={styles.pageLoading}><LoaderCircle size={22} className="spinner" /><span>Rendering page {pageNumber}</span></div>}
+      {error && <div className={styles.pageLoading} role="alert">{error}</div>}
+      {renderedPdf === pdf && onFieldClick && fields.map((field, index) => <button key={`${field.field}-${index}`} type="button" data-pdf-field={field.field} className={`${styles.pdfField} ${selectedField === field.field ? styles.pdfFieldSelected : ""}`} disabled={interactiveDisabled} aria-label={`Edit ${getFieldLabel(field.field)}`} title={getFieldLabel(field.field)} onClick={() => onFieldClick(field.field)} style={{ left: `${100 * field.x / size.width}%`, top: `${100 * field.y / size.height}%`, width: `${100 * field.width / size.width}%`, height: `${100 * field.height / size.height}%` }} />)}
+    </div>
+    <span className={styles.pageCaption}>Page {pageNumber} of {pdf.numPages}</span>
+  </div>;
+}
+
+export function PdfPreview({ base64, file, fields = [], onFieldClick, interactiveDisabled, selectedField, preserveDuringUpdate = false }: {
+  base64?: string; file?: File; fields?: FieldBox[]; onFieldClick?: (field: string) => void; interactiveDisabled?: boolean; selectedField?: string | null; preserveDuringUpdate?: boolean;
+}) {
+  const [displayed, setDisplayed] = useState<{ pdf: PDFDocumentProxy; source: string | File; fields: FieldBox[] }>();
+  const [error, setError] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const source = file ?? base64;
+  useEffect(() => {
+    let disposed = false;
+    let loadingTask: PDFDocumentLoadingTask | undefined;
+    if (!preserveDuringUpdate) setDisplayed(undefined);
+    setError(undefined);
+    setLoading(!!(base64 || file));
+    if (!base64 && !file) { setDisplayed(undefined); return; }
+    void (async () => {
+      const pdfjs = await import("pdfjs-dist");
+      if (disposed) return;
+      pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+      const bytes = file ? new Uint8Array(await file.arrayBuffer()) : Uint8Array.from(atob(base64!), char => char.charCodeAt(0));
+      if (disposed) return;
+      loadingTask = pdfjs.getDocument({ data: bytes });
+      const document = await loadingTask.promise;
+      if (disposed) { void loadingTask.destroy(); return; }
+      setDisplayed({ pdf: document, source: file ?? base64!, fields });
+      setLoading(false);
+    })().catch((cause: unknown) => { if (!disposed) { setError(cause instanceof Error ? cause.message : "This PDF could not be opened."); setLoading(false); } });
+    return () => { disposed = true; void loadingTask?.destroy(); };
+  // The PDF bytes and field rectangles arrive in the same response.
+  // Keep the old rectangles with the old document until the replacement loads.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base64, file, preserveDuringUpdate]);
+  if (!displayed && error) return <div className={styles.emptyPreview} role="alert"><FileText size={32} /><h3>PDF preview unavailable</h3><p>{error}</p></div>;
+  if (!displayed && loading) return <div className={styles.emptyPreview} role="status"><LoaderCircle size={30} className="spinner" /><p>Preparing your document…</p></div>;
+  if (!displayed) return <div className={styles.emptyPreview}><span className={styles.previewIcon}><FileText size={34} strokeWidth={1.4} /></span><h3>Your invoice, coming together</h3><p>Your live A4 preview will appear here.<br />Start with your details or load a sample.</p><span className={styles.previewFootnote}>Changes stay in this session</span></div>;
+  const current = displayed.source === source;
+  const visibleFields = current ? fields : displayed.fields;
+  return <div className={styles.pdfPages}>{error && <p className={styles.previewWarning} role="alert">{error}</p>}{Array.from({ length: displayed.pdf.numPages }, (_, index) => <PdfPage key={index + 1} pdf={displayed.pdf} pageNumber={index + 1} fields={visibleFields.filter(field => field.page === index + 1)} onFieldClick={onFieldClick} interactiveDisabled={interactiveDisabled || !current || loading} selectedField={selectedField} />)}</div>;
+}
+
+export default PdfPreview;
