@@ -1,0 +1,107 @@
+.inlineField {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 31px;
+  padding: 2px 6px;
+  border: 1px solid #d4a964;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 2px #d4a96470, 0 5px 16px #3e0f2f20;
+  color: #3e0f2f;
+}
+
+.inlineLabel {
+  overflow: hidden;
+  color: #715766;
+  font-size: clamp(8px, .65vw, 10px);
+  font-weight: 650;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inlineField :is(input, select, textarea) {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #3e0f2f;
+  font-size: clamp(11px, 1vw, 15px) !important;
+  line-height: 1.15;
+}
+
+.inlineField :is(input, select, textarea)::placeholder {
+  color: #a8959e;
+}
+
+.inlineField select {
+  cursor: pointer;
+}
+
+.inlineField input[type="date"]::-webkit-calendar-picker-indicator {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.inlineField:has(textarea) {
+  min-height: 70px;
+}
+
+.inlineField textarea {
+  min-height: 45px !important;
+  resize: none;
+}
+
+.inlineError {
+  border-color: #b94d4d;
+  box-shadow: 0 0 0 2px #b94d4d55, 0 5px 16px #3e0f2f20;
+}
+
+.invalidHit {
+  border-color: #b94d4d !important;
+  background: #b94d4d18 !important;
+}
+
+.errorText {
+  position: absolute;
+  top: 100%;
+  left: -1px;
+  z-index: 2;
+  width: max-content;
+  max-width: min(320px, 75vw);
+  padding: 5px 7px;
+  border: 1px solid #b94d4d;
+  background: #fff8f7;
+  color: #8c3737;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+@media (max-width: 700px) {
+  .inlineField {
+    min-height: 27px;
+    padding: 1px 3px;
+  }
+  .inlineLabel {
+    font-size: 7px;
+  }
+  .inlineField :is(input, select, textarea) {
+    font-size: 10px !important;
+  }
+}

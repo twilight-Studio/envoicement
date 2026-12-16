@@ -4,11 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { FileText, LoaderCircle } from "lucide-react";
 import type { PDFDocumentProxy, PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
 import type { FieldBox } from "@/lib/invoice-api";
-import { getFieldLabel } from "./invoice-form";
+import { getFieldLabel, InvoiceFieldInput } from "./invoice-form";
 import styles from "./editor.module.css";
+import inlineStyles from "./pdf-inline.module.css";
 
-function PdfPage({ pdf, pageNumber, fields, onFieldClick, interactiveDisabled, selectedField }: {
-  pdf: PDFDocumentProxy; pageNumber: number; fields: FieldBox[]; onFieldClick?: (field: string) => void; interactiveDisabled?: boolean; selectedField?: string | null;
+function PdfPage({ pdf, pageNumber, fields, onFieldClick, onFieldChange, fieldValue, fieldError, interactiveDisabled, selectedField }: {
+  pdf: PDFDocumentProxy; pageNumber: number; fields: FieldBox[];
+  onFieldClick?: (field: string) => void; onFieldChange?: (field: string, value: string) => void;
+  fieldValue?: (field: string) => string; fieldError?: (field: string) => string | undefined;
+  interactiveDisabled?: boolean; selectedField?: string | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -54,14 +58,26 @@ function PdfPage({ pdf, pageNumber, fields, onFieldClick, interactiveDisabled, s
       <canvas ref={canvasRef} className={styles.pdfCanvas} aria-label={`PDF page ${pageNumber}`} role="img" />
       {!renderedPdf && !error && <div className={styles.pageLoading}><LoaderCircle size={22} className="spinner" /><span>Rendering page {pageNumber}</span></div>}
       {error && <div className={styles.pageLoading} role="alert">{error}</div>}
-      {renderedPdf === pdf && onFieldClick && fields.map((field, index) => <button key={`${field.field}-${index}`} type="button" data-pdf-field={field.field} className={`${styles.pdfField} ${selectedField === field.field ? styles.pdfFieldSelected : ""}`} disabled={interactiveDisabled} aria-label={`Edit ${getFieldLabel(field.field)}`} title={getFieldLabel(field.field)} onClick={() => onFieldClick(field.field)} style={{ left: `${100 * field.x / size.width}%`, top: `${100 * field.y / size.height}%`, width: `${100 * field.width / size.width}%`, height: `${100 * field.height / size.height}%` }} />)}
+      {renderedPdf && onFieldClick && fields.map((field, index) => {
+        const position = { left: `${100 * field.x / size.width}%`, top: `${100 * field.y / size.height}%`, width: `${100 * field.width / size.width}%`, height: `${100 * field.height / size.height}%` };
+        const active = selectedField === field.field && onFieldChange && fieldValue && !interactiveDisabled;
+        const errorMessage = fieldError?.(field.field);
+        return active ? <div key={`${field.field}-${index}`} className={`${inlineStyles.inlineField} ${errorMessage ? inlineStyles.inlineError : ""}`} style={position} data-pdf-field={field.field}>
+          <span className={inlineStyles.inlineLabel}>{getFieldLabel(field.field)}</span>
+          <InvoiceFieldInput path={field.field} value={fieldValue(field.field)} error={errorMessage} onChange={value => onFieldChange(field.field, value)} autoFocus />
+          {errorMessage && <span className={inlineStyles.errorText} role="alert">{errorMessage}</span>}
+        </div> : <button key={`${field.field}-${index}`} type="button" data-pdf-field={field.field} className={`${styles.pdfField} ${errorMessage ? inlineStyles.invalidHit : ""}`} disabled={interactiveDisabled} aria-label={`Edit ${getFieldLabel(field.field)}`} title={errorMessage ? `${getFieldLabel(field.field)}: ${errorMessage}` : getFieldLabel(field.field)} onClick={() => onFieldClick(field.field)} style={position} />;
+      })}
     </div>
     <span className={styles.pageCaption}>Page {pageNumber} of {pdf.numPages}</span>
   </div>;
 }
 
-export function PdfPreview({ base64, file, fields = [], onFieldClick, interactiveDisabled, selectedField, preserveDuringUpdate = false }: {
-  base64?: string; file?: File; fields?: FieldBox[]; onFieldClick?: (field: string) => void; interactiveDisabled?: boolean; selectedField?: string | null; preserveDuringUpdate?: boolean;
+export function PdfPreview({ base64, file, fields = [], onFieldClick, onFieldChange, fieldValue, fieldError, interactiveDisabled, selectedField, preserveDuringUpdate = false }: {
+  base64?: string; file?: File; fields?: FieldBox[];
+  onFieldClick?: (field: string) => void; onFieldChange?: (field: string, value: string) => void;
+  fieldValue?: (field: string) => string; fieldError?: (field: string) => string | undefined;
+  interactiveDisabled?: boolean; selectedField?: string | null; preserveDuringUpdate?: boolean;
 }) {
   const [displayed, setDisplayed] = useState<{ pdf: PDFDocumentProxy; source: string | File; fields: FieldBox[] }>();
   const [error, setError] = useState<string>();
@@ -96,7 +112,7 @@ export function PdfPreview({ base64, file, fields = [], onFieldClick, interactiv
   if (!displayed) return <div className={styles.emptyPreview}><span className={styles.previewIcon}><FileText size={34} strokeWidth={1.4} /></span><h3>Your invoice, coming together</h3><p>Your live A4 preview will appear here.<br />Start with your details or load a sample.</p><span className={styles.previewFootnote}>Changes stay in this session</span></div>;
   const current = displayed.source === source;
   const visibleFields = current ? fields : displayed.fields;
-  return <div className={styles.pdfPages}>{error && <p className={styles.previewWarning} role="alert">{error}</p>}{Array.from({ length: displayed.pdf.numPages }, (_, index) => <PdfPage key={index + 1} pdf={displayed.pdf} pageNumber={index + 1} fields={visibleFields.filter(field => field.page === index + 1)} onFieldClick={onFieldClick} interactiveDisabled={interactiveDisabled || !current || loading} selectedField={selectedField} />)}</div>;
+  return <div className={styles.pdfPages}>{error && <p className={styles.previewWarning} role="alert">{error}</p>}{Array.from({ length: displayed.pdf.numPages }, (_, index) => <PdfPage key={index + 1} pdf={displayed.pdf} pageNumber={index + 1} fields={visibleFields.filter(field => field.page === index + 1)} onFieldClick={onFieldClick} onFieldChange={onFieldChange} fieldValue={fieldValue} fieldError={fieldError} interactiveDisabled={interactiveDisabled} selectedField={selectedField} />)}</div>;
 }
 
 export default PdfPreview;

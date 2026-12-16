@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, CheckCheck, Eye, FilePenLine, FileText, LayoutPanelLeft, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowDownToLine, CheckCheck, Eye, FilePenLine, FileText, LayoutPanelLeft, LoaderCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { FieldError, InvoiceDraft, PreviewResponse, Profile } from "@/lib/invoice-api";
 import { InvoiceApiError, isCompletePreview } from "@/lib/invoice-api";
 import { api, PROFILES, saveDownload } from "@/lib/api";
 import { useWorkspace } from "@/components/workspace-provider";
 import { ApiError, Field, Notice, PageHeading } from "@/components/ui";
-import { InvoiceForm, fieldErrorPath } from "./invoice-form";
+import { InvoiceForm, fieldErrorPath, getDraftField, setDraftField } from "./invoice-form";
 import { PdfPreview } from "./pdf-preview";
 import styles from "./editor.module.css";
 
@@ -37,18 +37,6 @@ export function InvoiceEditor() {
   useEffect(() => { draftRef.current = draft; }, [draft]);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; const currentRevision = revision; const currentController = controller; return () => { mounted.current = false; currentRevision.current++; currentController.current?.abort(); }; }, []);
-  const focusFormField = useCallback((field: string) => {
-    const target = document.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(`[data-invoice-field="${CSS.escape(field)}"]`);
-    if (!target) return;
-    for (let parent = target.closest("details"); parent; parent = parent.parentElement?.closest("details") ?? null) parent.open = true;
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
-    if (!target.disabled) target.focus({ preventScroll: true });
-  }, []);
-  useEffect(() => {
-    if (editorMode !== "visual" || !selectedField) return;
-    focusFormField(selectedField);
-  }, [editorMode, selectedField, focusFormField]);
-
   const requestPreview = useCallback(async (snapshot: InvoiceDraft, mode: "edit" | "print") => {
     const requestRevision = ++revision.current;
     controller.current?.abort();
@@ -126,7 +114,6 @@ export function InvoiceEditor() {
       if (!current) return;
       if (!isCompletePreview(current)) {
         setActionError(new Error("A few invoice fields still need attention. Review the highlighted fields and try again."));
-        setEditorMode("form");
         setLayoutMode("edit");
         return;
       }
@@ -146,15 +133,16 @@ export function InvoiceEditor() {
   const profileInfo = PROFILES.find(item => item.value === profile);
   const currency = draft.currency || "EUR";
   const status = loading || !current ? "Updating preview" : error ? "Preview needs attention" : complete ? "Ready to export" : "Draft in progress";
+  const selectedLineIndex = selectedField?.match(/^\/lines\/(\d+)\//)?.[1];
 
   const pdfPanel = <div className={styles.previewPanel}>
-    <div className={styles.previewHeader}><div className={styles.previewHeading}><FileText size={17} /><span>{layoutMode === "print" ? "Print preview" : "Live preview"}</span></div><button type="button" className={styles.textButton} onClick={() => void togglePrint()} disabled={busy}><Eye size={15} /> {layoutMode === "print" ? "Back to editing" : "Print layout"}</button></div>
-    <div className={styles.paperArea}><PdfPreview base64={preview?.pdf_base64} fields={layoutMode === "edit" ? preview?.fields : []} preserveDuringUpdate interactiveDisabled={loading || !current || busy} selectedField={selectedField} onFieldClick={layoutMode === "edit" ? field => { setEditorMode("visual"); setSelectedField(field); requestAnimationFrame(() => focusFormField(field)); } : undefined} /></div>
+    <div className={styles.previewHeader}><div className={styles.previewHeading}><FileText size={17} /><span>{layoutMode === "print" ? "Print preview" : editorMode === "visual" ? "Edit on the invoice" : "Live preview"}</span></div><div className={styles.previewActions}>{editorMode === "visual" && layoutMode === "edit" && <><button type="button" className={styles.textButton} onClick={() => { const snapshot = draftRef.current; updateDraft({ ...snapshot, lines: [...(snapshot.lines ?? []), { quantity: "1", unit_code: "C62", tax_category: "S" }] }); setSelectedField(null); }} disabled={busy || (draft.lines?.length ?? 0) >= 200}><Plus size={15} /> Add line item</button>{selectedLineIndex !== undefined && <button type="button" className={styles.textButton} onClick={() => { const index = Number(selectedLineIndex); const snapshot = draftRef.current; updateDraft({ ...snapshot, lines: (snapshot.lines ?? []).filter((_, lineIndex) => lineIndex !== index) }); setSelectedField(null); }} disabled={busy}><Trash2 size={14} /> Remove line</button>}</>}<button type="button" className={styles.textButton} onClick={() => void togglePrint()} disabled={busy}><Eye size={15} /> {layoutMode === "print" ? "Back to editing" : "Print layout"}</button></div></div>
+    <div className={styles.paperArea}><PdfPreview base64={preview?.pdf_base64} fields={layoutMode === "edit" ? preview?.fields : []} preserveDuringUpdate interactiveDisabled={busy} selectedField={selectedField} onFieldClick={layoutMode === "edit" ? field => { setEditorMode("visual"); setSelectedField(field); } : undefined} fieldValue={field => getDraftField(draft, field)} onFieldChange={(field, raw) => updateDraft(setDraftField(draftRef.current, field, raw))} fieldError={field => uniqueErrors.find(item => fieldErrorPath(item) === field)?.msg} /></div>
     <div className={styles.previewFooter}><span className={`${styles.statusDot} ${complete ? styles.statusReady : ""}`} /><span>{status}</span>{loading && <LoaderCircle size={13} className="spinner" />}<span className={styles.previewSize}>A4 · Portrait</span></div>
   </div>;
 
   return <>
-    <PageHeading eyebrow="01 / CREATE" title="Create an invoice" description="Enter details in the form or edit them on the invoice page. Export a PDF or an electronic invoice." actions={<button type="button" className="button button-secondary" onClick={() => void loadSample()} disabled={busy}><FileText size={16} /> Load sample</button>} />
+    <PageHeading eyebrow="01 / CREATE" title="Create an invoice" description="Click a field on the invoice to type there, or use the structured form. Export a PDF or an electronic invoice." actions={<button type="button" className="button button-secondary" onClick={() => void loadSample()} disabled={busy}><FileText size={16} /> Load sample</button>} />
     <div className={styles.editorToolbar}><div className={styles.modeSwitch} role="tablist" aria-label="Invoice editor"><button type="button" role="tab" aria-selected={editorMode === "form"} className={editorMode === "form" ? styles.activeMode : ""} onClick={() => switchEditor("form")}><LayoutPanelLeft size={16} /> Form editor</button><button type="button" role="tab" aria-selected={editorMode === "visual"} className={editorMode === "visual" ? styles.activeMode : ""} onClick={() => switchEditor("visual")}><FilePenLine size={16} /> Visual editor</button></div><span className={styles.sessionHint}>{sample ? <><span className={styles.sampleBadge}>SAMPLE DATA</span> Edit freely to try the workflow</> : <><span className={styles.smallDot} /> Your draft stays in this session</>}</span></div>
     {error != null && <div className={styles.errorBar}><ApiError error={error} /><button className="button button-ghost" type="button" onClick={() => setRetry(value => value + 1)}><RefreshCw size={14} /> Retry preview</button></div>}
     {actionError != null && <div className={styles.errorBar}><ApiError error={actionError} /></div>}
@@ -163,10 +151,7 @@ export function InvoiceEditor() {
         {editorMode === "form" ? <div className={`card ${styles.formCard}`}><div className={styles.formCardHeader}><h2>Invoice information</h2><span className={styles.softBadge}>Draft</span></div><div className={styles.formScroll}><fieldset className={styles.editorFieldset} disabled={busy}><InvoiceForm value={draft} onChange={updateDraft} errors={uniqueErrors} /></fieldset></div></div> : pdfPanel}
       </div>
       <aside className={styles.editorAside}>
-        {editorMode === "form" ? pdfPanel : <div className={`card ${styles.formCard} ${styles.visualFormCard}`}>
-          <div className={styles.formCardHeader}><div><h2>Invoice form</h2><p>Click a field on the PDF to jump here, or edit any field below.</p></div></div>
-          <div className={styles.formScroll}><fieldset className={styles.editorFieldset} disabled={busy}><InvoiceForm value={draft} onChange={updateDraft} errors={uniqueErrors} /></fieldset></div>
-        </div>}
+        {editorMode === "form" && pdfPanel}
         <div className={`card ${styles.exportCard}`}>
           <div className={styles.exportHeading}><h2>Invoice total</h2><span className={styles.currencyTag}>{currency}</span></div>
           <dl className={styles.totals}><div><dt>Subtotal</dt><dd>{preview?.totals.net ?? "—"}</dd></div><div><dt>VAT</dt><dd>{preview?.totals.tax ?? "—"}</dd></div>{preview?.totals.prepaid !== "0.00" && preview?.totals.prepaid && <div><dt>Already paid</dt><dd>− {preview.totals.prepaid}</dd></div>}<div className={styles.totalDue}><dt>Amount due</dt><dd>{preview?.totals.payable ?? "—"}<small>{currency}</small></dd></div></dl>

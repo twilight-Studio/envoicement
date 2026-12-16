@@ -61,3 +61,20 @@
 .sectionNumber{border-color:#d4a964}
 .statusReady{background:#d4a964}
 .pdfField:hover,.pdfField:focus-visible,.pdfFieldSelected{background:#d4a96433;border-color:#d4a964}
+
+/* The visual editor keeps the invoice as the only editing surface. */
+.visualGrid{grid-template-columns:minmax(0,1fr);gap:26px}
+.visualGrid .editorMain,.visualGrid .editorAside{width:100%;max-width:1080px;margin-inline:auto}
+.visualGrid .paperArea{min-height:760px;max-height:none;overflow:visible;background:#2d0c24}
+.visualGrid .pdfPages{padding:clamp(18px,3vw,44px)}
+.visualGrid .pageWrap{max-width:900px;margin-bottom:30px}
+.visualGrid .exportCard{display:block}
+.previewActions{display:flex;align-items:center;justify-content:flex-end;gap:18px;flex-wrap:wrap}
+.visualGrid .previewHeader{gap:20px;flex-wrap:wrap}
+@media(max-width:700px){
+  .visualGrid .paperArea{min-height:0;overflow-x:auto;overflow-y:visible}
+  .visualGrid .pdfPages{min-width:620px;padding:14px}
+  .visualGrid .pageWrap{max-width:none}
+  .previewActions{gap:11px}
+  .visualGrid .previewHeader{padding:16px}
+}
