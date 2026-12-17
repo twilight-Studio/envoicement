@@ -416,17 +416,20 @@ function filenameFrom(response: Response, fallback: string): string {
 /** Abort and network errors propagate as native fetch errors. HTTP failures
  * throw InvoiceApiError. A successful validator response can have valid=false.
  */
-export function createInvoiceApi(baseUrl = "") {
+export function createInvoiceApi(baseUrl = "", getLocale?: () => string) {
   const base = baseUrl.replace(/\/+$/, "");
 
   async function request(path: string, body: object | undefined, signal?: AbortSignal): Promise<Response> {
-    const options: RequestInit = { signal: signal ?? null };
+    const headers: Record<string, string> = {};
+    const locale = getLocale?.();
+    if (locale) headers["Accept-Language"] = locale;
+    const options: RequestInit = { signal: signal ?? null, headers };
     if (body !== undefined) {
       options.method = "POST";
       if (body instanceof FormData) {
         options.body = body; // The browser supplies the multipart boundary.
       } else {
-        options.headers = { "Content-Type": "application/json" };
+        headers["Content-Type"] = "application/json";
         options.body = JSON.stringify(body);
       }
     }

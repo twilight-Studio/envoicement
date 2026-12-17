@@ -14,6 +14,8 @@ async function proxy(request: NextRequest, context: {params: Promise<{path: stri
   const headers = new Headers();
   const contentType = request.headers.get('content-type');
   if (contentType) headers.set('content-type', contentType);
+  const acceptLanguage = request.headers.get('accept-language');
+  if (acceptLanguage) headers.set('accept-language', acceptLanguage);
   const contentLength = Number(request.headers.get('content-length') || 0);
   if (contentLength > 41 * 1024 * 1024) return Response.json({detail:'The upload exceeds the 41 MiB request limit.'}, {status:413});
   const timeout = AbortSignal.timeout(route === 'health' ? 5000 : 300000);

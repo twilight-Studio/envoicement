@@ -66,6 +66,9 @@
 .visualGrid{grid-template-columns:minmax(0,1fr);gap:26px}
 .visualGrid .editorMain,.visualGrid .editorAside{width:100%;max-width:1080px;margin-inline:auto}
 .visualGrid .paperArea{min-height:760px;max-height:none;overflow:visible;background:#2d0c24}
+.visualGrid .emptyPreview{color:#dfd1c0}
+.visualGrid .emptyPreview h3{color:#f8f3e9}
+.visualGrid .previewFootnote{color:#c9b4a8}
 .visualGrid .pdfPages{padding:clamp(18px,3vw,44px)}
 .visualGrid .pageWrap{max-width:900px;margin-bottom:30px}
 .visualGrid .exportCard{display:block}

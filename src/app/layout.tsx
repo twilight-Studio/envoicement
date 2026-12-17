@@ -13,8 +13,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata:Metadata = {
-  title:{default:'Envoicement · Invoice workspace',template:'%s · Envoicement'},
-  description:'Create, convert, and check electronic invoices in one thoughtful workspace.',
+  title:{default:'Envoicement · Rechnungs-Workspace',template:'%s · Envoicement'},
+  description:'Elektronische Rechnungen in einem durchdachten Workspace erstellen, konvertieren, prüfen und als PDF darstellen.',
   applicationName:'Envoicement',
   appleWebApp:{
     capable:true,
@@ -34,5 +34,5 @@ export const metadata:Metadata = {
 };
 
 export default function RootLayout({children}:{children:React.ReactNode}) {
-  return <html lang="en" data-scroll-behavior="smooth"><body><PwaRegister/><WorkspaceProvider><AppShell>{children}</AppShell></WorkspaceProvider></body></html>;
+  return <html lang="de" data-scroll-behavior="smooth"><body><PwaRegister/><WorkspaceProvider><AppShell>{children}</AppShell></WorkspaceProvider></body></html>;
 }

@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Envoicement · Invoice Workspace',
+    name: 'Envoicement · Rechnungs-Workspace',
     short_name: 'Envoicement',
-    description: 'Create, convert, check, and render electronic invoices in one thoughtful workspace.',
+    description: 'Elektronische Rechnungen erstellen, konvertieren, prüfen und als PDF darstellen.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
