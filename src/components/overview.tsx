@@ -99,7 +99,7 @@ export function Overview() {
       <div className="studio-tool-list">{actions[locale].map(action=><Link href={action.href} key={action.href} className="studio-tool-row"><span className="studio-tool-number">{action.number}</span><span className="studio-tool-copy"><strong>{action.label}</strong><small>{action.detail}</small></span><span className="studio-tool-format">{action.format}</span><span className="studio-tool-arrow"><ArrowUpRight size={25}/></span></Link>)}</div>
     </section>
 
-    <footer className="studio-outro"><span>ENVOICEMENT</span><span>{isDe?'VON DER SEITE ZU DEN DATEN UND ZURÜCK.':'FROM PAGE TO DATA AND BACK AGAIN.'}</span><Link href="/create">{isDe?'JETZT ERSTELLEN':'START CREATING'} <ArrowUpRight size={17}/></Link></footer>
+    <footer className="studio-outro"><span className="notranslate" translate="no">ENVOICEMENT</span><span>{isDe?'VON DER SEITE ZU DEN DATEN UND ZURÜCK.':'FROM PAGE TO DATA AND BACK AGAIN.'}</span><Link href="/create">{isDe?'JETZT ERSTELLEN':'START CREATING'} <ArrowUpRight size={17}/></Link></footer>
     <ApiError error={error}/>
   </div>;
 }

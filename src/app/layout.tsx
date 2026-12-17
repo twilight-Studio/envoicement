@@ -16,6 +16,9 @@ export const metadata:Metadata = {
   title:{default:'Envoicement · Rechnungs-Workspace',template:'%s · Envoicement'},
   description:'Elektronische Rechnungen in einem durchdachten Workspace erstellen, konvertieren, prüfen und als PDF darstellen.',
   applicationName:'Envoicement',
+  other:{
+    google:'notranslate',
+  },
   appleWebApp:{
     capable:true,
     title:'Envoicement',

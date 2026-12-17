@@ -23,7 +23,7 @@ export function AppShell({children}:{children:ReactNode}) {
     <a href="#main-content" className="skip-link">{isDe?'Zum Inhalt springen':'Skip to content'}</a>
     <header className="simple-header">
       <div className="simple-header-inner">
-        <Link href="/" className="simple-brand" onClick={()=>setMenuOpen(false)} aria-label={isDe?'Envoicement Startseite':'Envoicement home'}><span className="simple-brand-initial" aria-hidden="true">E</span><span className="simple-brand-name">nvoicement</span></Link>
+        <Link href="/" className="simple-brand notranslate" translate="no" onClick={()=>setMenuOpen(false)} aria-label={isDe?'Envoicement Startseite':'Envoicement home'}><span className="simple-brand-initial" aria-hidden="true">E</span><span className="simple-brand-name">nvoicement</span></Link>
         <nav className={`simple-nav ${menuOpen?'simple-nav-open':''}`} aria-label={isDe?'Hauptnavigation':'Main navigation'}>
           {navigation.map(({href,label})=><Link key={href} href={href} className={`simple-nav-link ${pathname===href?'active':''}`} aria-current={pathname===href?'page':undefined} onClick={()=>setMenuOpen(false)}>{label[locale]}</Link>)}
         </nav>
