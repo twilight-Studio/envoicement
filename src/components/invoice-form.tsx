@@ -1,9 +1,10 @@
 "use client";
 
-import { useId } from "react";
-import { Plus, Trash2, ChevronDown } from "lucide-react";
+import { useId, useState } from "react";
+import { Plus, Trash2, ChevronDown, Upload, X } from "lucide-react";
 import type { FieldError, InvoiceDraft, TaxCategory } from "@/lib/invoice-api";
 import { DEFAULT_LOCALE, FIELD_LABELS, TAX_CATEGORY_LABELS, translateFieldError, type Locale } from "@/lib/i18n";
+import { logoPreviewSrc, readLogoFile } from "@/lib/logo";
 import { Field } from "@/components/ui";
 import { useLocale } from "@/components/workspace-provider";
 import styles from "./editor.module.css";
@@ -15,7 +16,7 @@ export const TAX_CATEGORIES: { value: TaxCategory; label: string }[] = TAX_CATEG
   label: TAX_CATEGORY_LABELS[DEFAULT_LOCALE][code],
 }));
 
-const decimalFields = new Set(["quantity", "unit_price", "tax_rate", "prepaid_amount"]);
+const decimalFields = new Set(["quantity", "unit_price", "discount_percent", "tax_rate", "prepaid_amount"]);
 const dateFields = new Set(["issue_date", "due_date", "supply_date", "preceding_invoice_date"]);
 
 export function getFieldLabel(path: string, locale: Locale = DEFAULT_LOCALE): string {
@@ -76,22 +77,52 @@ export function InvoiceFieldInput({ path, value, onChange, error, autoFocus = fa
   };
   if (key === "document_type") return <select {...props}><option value="380">{isDe ? "Rechnung" : "Invoice"}</option><option value="381">{isDe ? "Gutschrift" : "Credit note"}</option></select>;
   if (key === "tax_category") return <select {...props}><option value="">{isDe ? "Kategorie wählen" : "Select category"}</option>{TAX_CATEGORY_CODES.map(code => <option key={code} value={code}>{TAX_CATEGORY_LABELS[locale][code]}</option>)}</select>;
+  if (key === "logo_base64") return <input id={id} type="file" accept="image/png,image/jpeg" aria-label={getFieldLabel(path, locale)} onChange={event => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || file.size > 2 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onload = () => { if (typeof reader.result === "string") onChange(reader.result); };
+    reader.readAsDataURL(file);
+  }} />;
   if (key === "note" || key === "description") return <textarea {...props} rows={key === "note" ? 3 : 2} placeholder={key === "note" ? (isDe ? "Hinweis für Ihren Kunden" : "A note for your customer") : (isDe ? "Produkt- oder Leistungsbeschreibung" : "Product or service description")} />;
   if (dateFields.has(key)) return <input {...props} type="date" className={styles.dateInput} onClick={event => {
     // Open the native calendar from anywhere in the field, while keeping keyboard date entry available.
     try { event.currentTarget.showPicker(); } catch { /* The browser can still open its picker from the indicator. */ }
   }} />;
-  const placeholder = ({ currency: "EUR", country_code: "DE", unit_code: "HUR", means_code: "58", electronic_address_scheme: "0088", quantity: "1", unit_price: "0.00", tax_rate: "19", prepaid_amount: "0.00" } as Record<string, string>)[key];
-  return <input {...props} type="text" inputMode={decimalFields.has(key) ? "decimal" : key === "means_code" ? "numeric" : key === "email" ? "email" : "text"} placeholder={placeholder} spellCheck={!decimalFields.has(key)} />;
+  const placeholder = ({ currency: "EUR", country_code: "DE", unit_code: "HUR", means_code: "58", electronic_address_scheme: "0088", website: "https://www.musterfirma.de", quantity: "1", unit_price: "0.00", discount_percent: "0", tax_rate: "19", prepaid_amount: "0.00" } as Record<string, string>)[key];
+  return <input {...props} type="text" inputMode={decimalFields.has(key) ? "decimal" : key === "means_code" ? "numeric" : key === "email" ? "email" : key === "website" ? "url" : "text"} placeholder={placeholder} spellCheck={!decimalFields.has(key) && key !== "website"} />;
 }
 
-export function InvoiceForm({ value, onChange, errors = [] }: {
-  value: InvoiceDraft; onChange: (draft: InvoiceDraft) => void; errors?: FieldError[];
+export interface SupportedSchemaExtras {
+  logo?: boolean;
+  website?: boolean;
+  discount?: boolean;
+}
+
+export function InvoiceForm({ value, onChange, errors = [], extras }: {
+  value: InvoiceDraft; onChange: (draft: InvoiceDraft) => void; errors?: FieldError[]; extras?: SupportedSchemaExtras;
 }) {
   const locale = useLocale();
   const isDe = locale === "de";
   const formId = useId();
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const [logoDragging, setLogoDragging] = useState(false);
   const lines = value.lines ?? [];
+  const supportsLogo = Boolean(extras?.logo || value.logo_base64 !== undefined);
+  const supportsWebsite = Boolean(extras?.website || value.seller?.website !== undefined);
+  const supportsDiscount = Boolean(extras?.discount || lines[0]?.discount_percent !== undefined);
+  const logoSrc = logoPreviewSrc(value.logo_base64);
+
+  async function selectLogoFile(file: File) {
+    setLogoError(null);
+    try {
+      const encoded = await readLogoFile(file, locale);
+      onChange(setDraftField(value, "/logo_base64", encoded));
+    } catch (cause) {
+      setLogoError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
   const renderField = (path: string, options?: { label?: string; hint?: string; wide?: boolean; disabled?: boolean }) => {
     const rawError = errors.find(item => fieldErrorPath(item) === path)?.msg;
     const error = rawError ? translateFieldError(rawError, locale) : undefined;
@@ -110,6 +141,7 @@ export function InvoiceForm({ value, onChange, errors = [] }: {
       {renderField(`/${kind}/postal_code`)}{renderField(`/${kind}/city`)}
       {renderField(`/${kind}/region`)}{renderField(`/${kind}/country_code`, { hint: isDe ? "Zweistelliger Ländercode (z. B. DE)" : "Two-letter country code" })}
       {renderField(`/${kind}/vat_id`)}{renderField(`/${kind}/email`)}
+      {kind === "seller" && supportsWebsite && renderField(`/${kind}/website`, { wide: true })}
     </div>
     <details className={styles.details}><summary>{isDe ? "Kennungen, Kontakt & elektronische Adresse" : "Identifiers, contact & electronic address"} <ChevronDown size={15} /></summary><div className="field-grid">
       {["tax_id", "registration_id", "contact_name", "phone", "electronic_address", "electronic_address_scheme"].map(key => renderField(`/${kind}/${key}`, key === "electronic_address_scheme" ? { hint: isDe ? "Schema zur elektronischen Adresse angeben; führende Nullen behalten." : "Supply a scheme with the electronic address; keep leading zeros." } : undefined))}
@@ -122,6 +154,53 @@ export function InvoiceForm({ value, onChange, errors = [] }: {
       <div className="field-grid">
         {renderField("/number")}{renderField("/document_type")}{renderField("/issue_date")}{renderField("/due_date")}{renderField("/currency")}{renderField("/supply_date")}
       </div>
+      {supportsLogo && (
+        <div style={{ marginTop: "16px" }}>
+          <Field label={FIELD_LABELS[locale].logo_base64} error={logoError ?? undefined} hint={isDe ? "PNG oder JPEG, max. 2 MB (kein SVG)" : "PNG or JPEG, max 2 MB (no SVG)"}>
+            <div
+              className={`${styles.logoDropzone} ${logoDragging ? styles.logoDropzoneActive : ""}`}
+              onDragOver={event => { event.preventDefault(); setLogoDragging(true); }}
+              onDragLeave={() => setLogoDragging(false)}
+              onDrop={event => {
+                event.preventDefault();
+                setLogoDragging(false);
+                const dropped = event.dataTransfer.files?.[0];
+                if (dropped) void selectLogoFile(dropped);
+              }}
+            >
+              {logoSrc ? (
+                <div className={styles.logoPreviewRow}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={logoSrc} alt={FIELD_LABELS[locale].logo_base64} className={styles.logoThumb} />
+                  <div className={styles.logoActions}>
+                    <label className="button button-secondary" style={{ cursor: "pointer", minHeight: "36px", padding: "0 12px" }}>
+                      <Upload size={14} /> {isDe ? "Ersetzen" : "Replace"}
+                      <input type="file" className="sr-only" accept="image/png,image/jpeg" onChange={event => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void selectLogoFile(file);
+                      }} />
+                    </label>
+                    <button type="button" className="button button-ghost" style={{ minHeight: "36px", padding: "0 10px" }} onClick={() => { setLogoError(null); onChange(setDraftField(value, "/logo_base64", "")); }}>
+                      <X size={14} /> {isDe ? "Entfernen" : "Remove"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <label className={styles.logoPickLabel}>
+                  <Upload size={16} />
+                  <span>{isDe ? "Logo ablegen oder PNG/JPEG wählen" : "Drop logo or choose PNG/JPEG"}</span>
+                  <input type="file" className="sr-only" accept="image/png,image/jpeg" onChange={event => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void selectLogoFile(file);
+                  }} />
+                </label>
+              )}
+            </div>
+          </Field>
+        </div>
+      )}
       <details className={styles.details}><summary>{isDe ? "Referenzen & vorherige Rechnung" : "References & related invoice"} <ChevronDown size={15} /></summary><div className="field-grid">
         {["buyer_reference", "purchase_order_reference", "preceding_invoice_number", "preceding_invoice_date"].map(key => renderField(`/${key}`))}
       </div></details>
@@ -135,7 +214,7 @@ export function InvoiceForm({ value, onChange, errors = [] }: {
         <div className="field-grid">
           {renderField(`/lines/${index}/description`, { wide: true })}
           {renderField(`/lines/${index}/quantity`)}{renderField(`/lines/${index}/unit_code`, { hint: isDe ? "Zum Beispiel HUR, C62 oder KGM" : "For example HUR, C62 or KGM" })}
-          {renderField(`/lines/${index}/unit_price`)}{renderField(`/lines/${index}/tax_category`)}
+          {renderField(`/lines/${index}/unit_price`)}{supportsDiscount && renderField(`/lines/${index}/discount_percent`)}{renderField(`/lines/${index}/tax_category`)}
           {renderField(`/lines/${index}/tax_rate`, { disabled: line.tax_category === "O" || ["Z", "E", "AE", "K", "G"].includes(line.tax_category ?? ""), hint: line.tax_category === "O" ? (isDe ? "Für diese Kategorie gibt es keinen Steuersatz." : "No VAT rate for this category.") : ["Z", "E", "AE", "K", "G"].includes(line.tax_category ?? "") ? (isDe ? "Diese Kategorie verwendet einen Nullsatz." : "This category uses a zero rate.") : undefined })}
         </div>
         <details className={styles.details}><summary>{isDe ? "Angaben zur Steuerbefreiung" : "VAT exemption details"} <ChevronDown size={15} /></summary><div className="field-grid">{renderField(`/lines/${index}/tax_exemption_reason`)}{renderField(`/lines/${index}/tax_exemption_code`)}</div></details>

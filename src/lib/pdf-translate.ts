@@ -4,9 +4,15 @@ const PDF_LABELS_DE_TO_EN: Record<string, string> = {
   Rechnung: "Invoice",
   Gutschrift: "Credit note",
   Rechnungsnummer: "Invoice number",
+  "Rechnungs-Nr.": "Invoice No.",
+  "Rechnungs-Nr.:": "Invoice No.:",
   Rechnungsdatum: "Issue date",
+  "Rechnungsdatum:": "Issue date:",
   "Fällig am": "Due date",
+  "Fälligkeitsdatum": "Due date",
+  "Fälligkeitsdatum:": "Due date:",
   Leistungsdatum: "Supply date",
+  "Leistungsdatum:": "Supply date:",
   "Währung": "Currency",
   "Käuferreferenz": "Buyer reference",
   Bestellnummer: "Purchase order",
@@ -19,25 +25,37 @@ const PDF_LABELS_DE_TO_EN: Record<string, string> = {
   Kontierungsreferenz: "Accounting reference",
   Rechnungssteller: "Seller",
   "Rechnungsempfänger": "Buyer",
+  "Empfänger:": "Bill to:",
   "Straße": "Street",
   Postleitzahl: "Postal code",
   Ort: "City",
   Land: "Country",
   "USt-IdNr.": "VAT ID",
+  "USt.-ID:": "VAT ID:",
+  "Ust.-ID:": "VAT ID:",
+  "USt.-ID": "VAT ID",
+  "Ust.-ID": "VAT ID",
   Steuernummer: "Tax ID",
   Registernummer: "Registration ID",
   Kontakt: "Contact",
   "E-Mail": "Email",
+  Webseite: "Website",
   Telefon: "Phone",
   "Elektronische Adresse": "Electronic address",
   Adressschema: "Address scheme",
   Positionen: "Line items",
+  Position: "Item",
   Beschreibung: "Description",
   Menge: "Qty",
+  Anzahl: "Qty",
   Einheit: "Unit",
   Einzelpreis: "Unit price",
+  Preis: "Price",
+  Rabatt: "Discount",
+  Steuer: "Tax",
   "USt. %": "VAT %",
   Netto: "Net",
+  Gesamt: "Total",
   "USt.-Kategorie": "VAT category",
   Befreiungsgrund: "Exemption reason",
   Befreiungscode: "Exemption code",
@@ -45,8 +63,11 @@ const PDF_LABELS_DE_TO_EN: Record<string, string> = {
   "Abschläge": "Allowances",
   "Zuschläge": "Charges",
   Nettobetrag: "Net amount",
+  "Nettobetrag:": "Net amount:",
   Umsatzsteuer: "VAT",
   Gesamtbetrag: "Gross amount",
+  Rechnungsbetrag: "Total amount",
+  "Rechnungsbetrag:": "Total amount:",
   Zahlbetrag: "Amount due",
   "Steuerübersicht": "Tax breakdown",
   Kategorie: "Category",
@@ -54,18 +75,22 @@ const PDF_LABELS_DE_TO_EN: Record<string, string> = {
   Steuerbetrag: "Tax amount",
   Rundung: "Rounding",
   Zahlung: "Payment",
+  "Zahlungsdetails:": "Payment details:",
   "Zahlungsart (Code)": "Payment means (code)",
   Zahlungsart: "Payment means",
   Kontoinhaber: "Account holder",
+  "Kontoinhaber:": "Account holder:",
   Verwendungszweck: "Payment reference",
   Zahlungsbedingungen: "Payment terms",
   "Bereits bezahlt": "Already paid",
   Anmerkungen: "Notes",
+  "Hinweise und Anmerkungen": "Notes and remarks",
   Hinweis: "Note",
+  "Bild hier ablegen oder klicken, um ein Logo zu wählen": "Drop image here or click to choose a logo",
 };
 
-const RIGHT_ALIGNED_LABELS = new Set(["Menge", "Einheit", "Einzelpreis", "USt. %", "Netto"]);
-const REGULAR_WEIGHT_LABELS = new Set(["Nettobetrag", "Umsatzsteuer"]);
+const RIGHT_ALIGNED_LABELS = new Set(["Menge", "Anzahl", "Einheit", "Einzelpreis", "Preis", "Rabatt", "Steuer", "USt. %", "Netto", "Gesamt"]);
+const REGULAR_WEIGHT_LABELS = new Set(["Nettobetrag", "Nettobetrag:", "Umsatzsteuer"]);
 
 function translateLabelText(raw: string): { text: string; rightAlign: boolean; regular: boolean } | null {
   const trimmed = raw.trim();
@@ -73,6 +98,11 @@ function translateLabelText(raw: string): { text: string; rightAlign: boolean; r
   const pageMatch = trimmed.match(/^Seite\s+(\d+)$/);
   if (pageMatch) {
     return { text: `Page ${pageMatch[1]}`, rightAlign: true, regular: true };
+  }
+  const taxRateMatch = trimmed.match(/^Steuer\s+(\d+(?:[.,]\d+)?\s*%):?$/);
+  if (taxRateMatch) {
+    const colon = trimmed.endsWith(":") ? ":" : "";
+    return { text: `VAT ${taxRateMatch[1]}${colon}`, rightAlign: false, regular: true };
   }
   const translated = PDF_LABELS_DE_TO_EN[trimmed];
   if (!translated) return null;
@@ -150,7 +180,7 @@ export async function translatePdfCanvasToEnglish(
     const style = textContent.styles[item.fontName];
     const ascentPx = fontPx * (style?.ascent ?? 0.88);
     const isTitle = item.str.trim() === "Rechnung" || item.str.trim() === "Gutschrift";
-    const descentPx = fontPx * (isTitle ? 0.1 : Math.abs(style?.descent ?? 0.24));
+    const descentPx = fontPx * (isTitle ? 0.2 : Math.abs(style?.descent ?? 0.24));
 
     const boxX = cx - 1;
     const boxY = cy - ascentPx - 1;

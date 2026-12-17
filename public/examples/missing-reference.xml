@@ -7,7 +7,7 @@
   <cbc:DueDate>2026-12-30</cbc:DueDate>
   <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
   <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
-
+  
   <cac:AccountingSupplierParty>
     <cac:Party>
       <cbc:EndpointID schemeID="0088">9482348239846</cbc:EndpointID>

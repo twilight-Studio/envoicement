@@ -14,21 +14,20 @@ The API version is 0.1.0. The examples use synthetic invoice data for integratio
 
 ## Connect and verify
 
-Use the running service URL supplied by the backend team. For a local backend checkout, run `docker compose up --build` from the directory containing `compose.yaml`. The default base URL is `http://127.0.0.1:8000`. It only works on the machine running Docker. A remote team needs its own checkout or an accessible API URL. The saved example responses also work as offline fixtures. Check [health](http://127.0.0.1:8000/health), [Swagger UI](http://127.0.0.1:8000/docs), [ReDoc](http://127.0.0.1:8000/redoc) and [the live schema](http://127.0.0.1:8000/openapi.json). The live schema describes the particular instance you are calling.
+**Use the Alpha backend** at `https://invoice-api.185-209-222-223.sslip.io` for frontend development. Open [health](https://invoice-api.185-209-222-223.sslip.io/health) and expect `{"status":"ok"}`. Explore [Swagger UI](https://invoice-api.185-209-222-223.sslip.io/docs), [ReDoc](https://invoice-api.185-209-222-223.sslip.io/redoc) or [the live schema](https://invoice-api.185-209-222-223.sslip.io/openapi.json).
 
-A same-origin development proxy can forward `/v1` and `/health` unchanged. For direct cross-origin requests, launch the backend with the exact frontend origin. Multiple origins are comma-separated. Hostname, port and scheme all matter. Omit the trailing slash.
+Alpha is public and has no authentication. **Use synthetic invoices for testing.** Its wildcard CORS policy allows requests from any origin, including local development servers on any port. Omit cookies and authorization headers. Leave `credentials: "include"` disabled. The browser can read `Content-Disposition` to get the suggested download filename.
 
-```sh
-INVOICE_CORS_ORIGINS=http://localhost:5173 docker compose up --build
-```
+**Local alternatives** are available if you have a backend checkout or access to the shared Mac. Run `docker compose up --build` in the checkout and use `http://127.0.0.1:8000` on the Docker host. On the same trusted Wi-Fi, the shared Mac currently serves `http://192.168.0.141:8000` while it is awake and running Docker. Its IP can change. The Mac allows browser origins on `http://localhost` and `http://127.0.0.1` at ports `5173` and `3000`. For other local origins, proxy `/v1` and `/health` unchanged or use Alpha.
 
 Copy [invoice-api.ts](invoice-api.ts) into the frontend source tree and use a TypeScript configuration with the DOM library. Pass the server origin or proxy prefix once. The client supplies each route path and the browser supplies multipart boundaries. The API is stateless and takes no access token or cookies. The browser retains the source `File` objects and current draft for the active workflow. A refresh discards in-memory work. Avoid logging invoice contents, saving them to browser storage, or sending them to analytics.
 
 ```ts
 import { createInvoiceApi, decodePreview, isCompletePreview } from "./invoice-api";
 
-const api = createInvoiceApi();  // Same-origin proxy
-// Direct access with CORS enabled: createInvoiceApi("http://127.0.0.1:8000")
+const api = createInvoiceApi("https://invoice-api.185-209-222-223.sslip.io");
+// On the Docker host, use createInvoiceApi("http://127.0.0.1:8000").
+// With a same-origin proxy, use createInvoiceApi().
 const blank = await api.preview();
 const updated = await api.preview({
   invoice: blank.invoice,
@@ -42,7 +41,8 @@ const pdfBytes = decodePreview(updated.pdf_base64);
 With the backend running, use the extracted directory as your working directory. The optional integration check uses Node with native TypeScript support and needs no npm install. It was tested with Node 26.5. Pass the API base URL as an argument to override the local default.
 
 ```sh
-node verify.mjs
+node verify.mjs https://invoice-api.185-209-222-223.sslip.io
+# On the Docker host, use node verify.mjs without the URL.
 ```
 
 The last line should report “All 12 routes verified.” This checks the API and client together. Test the configured browser origin separately because Node does not enforce browser CORS.
@@ -50,7 +50,8 @@ The last line should report “All 12 routes verified.” This checks the API an
 To try the main workflow with curl, use the following commands. Expect a preview JSON containing gross `178.50`, a valid PDF and a ZUGFeRD file whose validation result has `valid: true`. The preview request changes the quantity to three. The PDF and electronic invoice requests use the original two units, gross `119.00`.
 
 ```sh
-API=http://127.0.0.1:8000
+API=https://invoice-api.185-209-222-223.sslip.io
+# On the Docker host, use API=http://127.0.0.1:8000 instead.
 curl -fsS "$API/health"
 curl -fsS -H 'Content-Type: application/json' --data-binary @examples/preview-request.json "$API/v1/invoices/preview" -o preview.json
 curl -fsS -H 'Content-Type: application/json' --data-binary @examples/invoice.json "$API/v1/invoices/pdf" -o sample.pdf
@@ -76,11 +77,12 @@ The supplied client uses the method names in this table. Every method accepts an
 ## Implement the paper editor
 
 1. Start with `api.preview()`. It sends `{}` and returns a draft with one blank row. Supplying `{invoice:{}}` starts with zero rows. Render every page of the decoded PDF with a browser PDF renderer that exposes page dimensions, such as PDF.js.
-2. Give each page its own relatively positioned container. Set the rendered surface and transparent button layer to the same CSS dimensions. Use each rectangle’s `page` to select its page. The server sends one-based page numbers, zero-based line indexes and top-left coordinates in PDF points. The rectangle includes the label and the value.
+2. Give each page its own relatively positioned container. Set the rendered surface and transparent button layer to the same CSS dimensions. Use each rectangle’s `page` to select its page. The server sends one-based page numbers, zero-based line indexes and top-left coordinates in PDF points. Clicking `/logo_base64` should open a PNG/JPEG file picker (max 2 MB) or dropzone; metadata fields (`/number`, `/issue_date`, `/supply_date`, `/due_date`, `/currency`) align over the value column so labels remain visible while editing.
 3. For an unrotated page, position each button using the PDF page width and height at scale 1. Percentages survive resizing and device pixel ratio changes. A4 is approximately 595.28 × 841.89 points. The PDF renderer supplies the authoritative sizes.
 4. Give each button a readable accessible name such as “Quantity, line 1”. Activate on click, Enter or Space. Place the input over or next to the field. Give it the draft value, supply a descriptive label, and return focus to that field after commit. Escape cancels a pending edit. Keep a form view available on small screens.
 5. Maintain the latest draft in memory. Debounce ordinary text entry and flush pending changes before switching modes or exporting. Keep incomplete decimals and dates in local input state while typing. Send ISO dates and decimal strings on commit. Reapply the latest response's PDF and field list together. Discard earlier responses, even if they arrive last.
-6. A zero-length `invoice_errors` array means the creation fields pass the base schema. The selected electronic profile can still require additional data. For a clean preview, send the latest completed invoice with `mode: "print"`. Expect an empty `fields` array. The clean layout omits empty editing slots and can have fewer pages.
+6. Pass `language: "de" | "en"` (or `Accept-Language: de` / `en`) on preview, PDF, e-invoice, conversion, and XML-to-PDF requests to switch PDF labels, date/currency formatting, and localized validation messages (`de` is the default). Pass `visible_columns` (a subset of `["discount", "tax", "unit"]`, defaulting to `["discount", "tax"]`) to implement column configuration (`Spalten konfigurieren`).
+7. A zero-length `invoice_errors` array means the creation fields pass the base schema. The selected electronic profile can still require additional data. For a clean preview, send the latest completed invoice with `mode: "print"`. Expect an empty `fields` array. The clean layout omits empty editing slots, hides the logo placeholder when no logo is set, and can have fewer pages.
 
 ```ts
 import type { FieldBox } from "./invoice-api";
@@ -176,6 +178,8 @@ Catch `InvoiceApiError` and read its `status` and `detail`. Display a list of fi
 | Test | Expected result |
 | --- | --- |
 | Start with an empty body object, change quantity, add a second row, remove it, resize the page | No stale hit targets. Focus and row order match the latest preview. |
+| Upload a PNG/JPEG logo (≤ 2 MB), set `seller.website`, set `discount_percent: "10"`, toggle `visible_columns` | Logo renders top-left (placeholder hidden in `print` mode when unset), website appears in Seller header, line net and VAT recalculate with discount, and columns update dynamically. |
+| Switch UI language between `de` and `en` (`Accept-Language` or `language`) | PDF headings (`Rechnung`/`Invoice`, `Gutschrift`/`Credit note`), labels, currency/date formats, and `invoice_errors` switch cleanly. |
 | Post [preview-request.json](examples/preview-request.json) | Three units at 50.00, net 150.00, VAT 28.50, gross 178.50. The quantity field can be selected on page 1. |
 | Change the category from S to E, then to O | Exemption controls become available. E uses zero and O omits the rate. The backend checks the selected profile on export. |
 | Clear every payment value | Returned payment is null. Removing the optional section does not create a missing payment-code error. |

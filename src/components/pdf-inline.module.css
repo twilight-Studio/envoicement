@@ -78,16 +78,107 @@
   background: #b94d4d18 !important;
 }
 
+.logoBox {
+  position: absolute;
+  z-index: 3;
+}
+
+.logoDragging > button:first-of-type {
+  border-color: #d4a964 !important;
+  background: #d4a96433 !important;
+}
+
+.logoRemove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #dfd1c0;
+  border-radius: 50%;
+  background: #3e0f2f;
+  color: #f8f3e9;
+  cursor: pointer;
+}
+
+.logoRemove:hover {
+  background: #b94d4d;
+}
+
+.tableControls {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.tableLink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #3a6599;
+  font-size: clamp(9px, .85vw, 12px);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tableLink:hover {
+  color: #3e0f2f;
+}
+
+.tableLink:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.tableColumnsWrap {
+  position: relative;
+}
+
+.tableColumnsPopover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 12;
+  display: grid;
+  gap: 6px;
+  min-width: 145px;
+  padding: 10px 12px;
+  border: 1px solid #ddcbb8;
+  border-radius: 5px;
+  background: #fffaf3;
+  box-shadow: 0 8px 24px #3e0f2f22;
+}
+
+.tableColumnsPopover label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #3e0f2f;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .errorText {
   position: absolute;
   top: 100%;
   left: -1px;
-  z-index: 2;
+  z-index: 6;
   width: max-content;
   max-width: min(320px, 75vw);
   padding: 5px 7px;
   border: 1px solid #b94d4d;
+  border-radius: 0 0 2px 2px;
   background: #fff8f7;
+  box-shadow: 0 4px 12px #3e0f2f24;
   color: #8c3737;
   font-size: 10px;
   line-height: 1.35;

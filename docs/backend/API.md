@@ -1,6 +1,8 @@
 # Invoice API reference
 
-The base URL for local development is `http://127.0.0.1:8000`. Set `API=http://127.0.0.1:8000` in the shell before running the examples from this directory. Use [the integration guide](README.md) for screen flows and [the TypeScript client](invoice-api.ts) for the exact browser method signatures. [OpenAPI](openapi.json) supplies a machine-readable snapshot.
+Run the examples in this directory with `API=https://invoice-api.185-209-222-223.sslip.io` set in your shell. Check [health](https://invoice-api.185-209-222-223.sslip.io/health) and [Swagger UI](https://invoice-api.185-209-222-223.sslip.io/docs) first. Alpha is public and requires no authentication. Its wildcard CORS policy supports credential-free requests from any browser origin. Use synthetic test data and omit cookies and authorization headers.
+
+For local testing, substitute `API=http://127.0.0.1:8000` on the Docker host or `API=http://192.168.0.141:8000` on the shared Mac’s trusted Wi-Fi if that address is still current. See [the integration guide](README.md) for connection settings and screen flows, [the TypeScript client](invoice-api.ts) for browser method signatures and [OpenAPI](openapi.json) for a machine-readable snapshot.
 
 ## Route map
 
@@ -8,18 +10,20 @@ The base URL for local development is `http://127.0.0.1:8000`. Set `API=http://1
 | --- | --- | --- |
 | `GET /health` | None | JSON status |
 | `POST /v1/invoices/preview` | JSON PreviewRequest | JSON draft, totals, PDF, fields and errors |
-| `POST /v1/invoices/pdf` | JSON Invoice | PDF |
+| `POST /v1/invoices/pdf` | JSON CreatePdf (Invoice + optional `language`, `visible_columns`) | PDF |
 | `POST /v1/e-invoices` | JSON CreateEInvoiceRequest | PDF or XML |
 | `POST /v1/pdf-inspections` | Form with `pdf` and optional `source_xml` | JSON review candidates and evidence or XML view |
-| `POST /v1/pdf-conversions` | Form with `pdf`, optional `profile`, either `invoice` or `source_xml` or existing embedded XML | PDF or XML |
+| `POST /v1/pdf-conversions` | Form with `pdf`, optional `profile`, optional `language`, either `invoice` or `source_xml` or existing embedded XML | PDF or XML |
 | `POST /v1/e-invoices/inspect` | Form with `file` | JSON read-only source view |
 | `POST /v1/e-invoices/attachments/{index}` | Form with `file`. Query `source` | Binary file |
-| `POST /v1/e-invoices/to-pdf` | Form with XML `file` | PDF/A-3 |
-| `POST /v1/e-invoices/to-pdf/batch` | Form with repeated `files` or ZIP | ZIP of PDFs and report |
+| `POST /v1/e-invoices/to-pdf` | Form with XML `file` and optional `language` | PDF/A-3 |
+| `POST /v1/e-invoices/to-pdf/batch` | Form with repeated `files` or ZIP and optional `language` | ZIP of PDFs and report |
 | `POST /v1/e-invoices/validate` | Form with `file` | JSON validity and rule issues |
 | `POST /v1/e-invoices/validate/batch` | Form with repeated `files` or ZIP. Query `output` | JSON results or CSV |
 
 **Transport.** JSON requests use `Content-Type: application/json`. Form requests use `multipart/form-data`. Append each file as a browser File. Use the exact part name in the table. Send optional strings as text parts. Omit unused parts entirely. Let fetch create the multipart boundary. Binary endpoints return the file bytes directly with `Content-Disposition: attachment; filename*=UTF-8''...`. UTF-8 percent-decode the filename, strip path components and use the actual media type. Inspect HTTP status before consuming the body. All `/v1` responses request `Cache-Control: no-store`.
+
+**Language (`de` / `en`).** PDF labels, dates, currency formatting, PDF `/Title` metadata, and validation messages support German (`de`, default) and English (`en`). Pass an explicit `language` (`"de"` or `"en"`) in the JSON body or multipart form, or send `Accept-Language: de` / `Accept-Language: en`. Explicit `language` overrides `Accept-Language`; omitted or unsupported values default to `"de"`.
 
 **Service pages.** FastAPI serves `GET /openapi.json` as JSON and `GET /docs`, `GET /redoc` as HTML. `GET /docs/oauth2-redirect` is a built-in Swagger helper. These pages need no inputs. All application calls in the route map are synchronous HTTP request/response operations. The server retains no invoice ID for later retrieval.
 
@@ -48,6 +52,7 @@ The requirement column applies when printing or exporting. Optional scalar field
 | `preceding_invoice_number` | Optional text, required when a preceding date is set | Related original invoice |
 | `preceding_invoice_date` | Optional date | Date of related invoice |
 | `note` | Optional text, maximum 2,000 characters | Invoice note |
+| `logo_base64` | Optional PNG or JPEG base64 string (max 2 MB decoded; SVG and other formats rejected) | Rendered in the top-left header box; not embedded in e-invoice XML |
 
 ### Party and PartyDraft
 
@@ -57,7 +62,7 @@ The requirement column applies when printing or exporting. Optional scalar field
 | `country_code` | Required, two uppercase letters such as `DE` |
 | `street`, `postal_code`, `city`, `region` | Optional text. Preserve any leading zeros in postal codes. |
 | `vat_id`, `tax_id`, `registration_id` | Optional separate text fields for VAT, tax and registration identifiers |
-| `contact_name`, `phone`, `email` | Optional contact text fields |
+| `contact_name`, `phone`, `email`, `website` | Optional contact text fields (`website` is rendered in the Seller header block and omitted from XML) |
 | `electronic_address`, `electronic_address_scheme` | Optional pair. Supply both or neither. The scheme is a string, for example `0088` for a GLN. An email field alone does not set an electronic endpoint. |
 
 ### InvoiceLine and InvoiceLineDraft
@@ -68,6 +73,7 @@ The requirement column applies when printing or exporting. Optional scalar field
 | `quantity` | Required decimal, 12 total digits with up to 7 integer and 5 fractional |
 | `unit_code` | Required, 1–3 uppercase letters or digits, for example `HUR`, `C62` or `KGM` |
 | `unit_price` | Required nonnegative net price per single unit, 12 total digits with up to 6 integer and 6 fractional |
+| `discount_percent` | Optional percentage from 0 to 100 (up to 4 fractional digits). Applied to `line_nets` and `totals`, and mapped to EN 16931 line-level `AllowanceCharge` in CII/UBL XML. |
 | `tax_category` | Required string from the table below |
 | `tax_rate` | Conditional percentage from 0 to 100. Up to 4 fractional digits. Use `"19"` for 19%. |
 | `tax_exemption_reason`, `tax_exemption_code` | Optional text. The selected profile can require a reason or code. Use consistent details within each category and rate group. |
@@ -81,7 +87,7 @@ The requirement column applies when printing or exporting. Optional scalar field
 
 **Payment.** For a nonempty `payment`, `means_code` is a required string of one to three digits. `iban`, `bic`, `account_name` and `reference` are optional text fields. Include the IBAN when specifying bank details. For example, the fixture uses code `58` with an IBAN. For a UBL credit note carrying a due date, supply payment means. The server returns `payment_means_required` when those details are missing.
 
-**Amounts.** Send decimal strings with a dot, no grouping and no currency symbols. JSON numbers are accepted. Decimal output values use strings. The preview rounds quantity × unit price per row to cents with ROUND_HALF_UP. It sums these nets per VAT category and rate, applies the percentage to each group and rounds each group to cents. Gross equals net plus tax. Payable equals gross less prepayment. Incomplete lines can contribute zero or have no VAT group. Keep those totals visibly provisional. The server derives totals from inputs. Omit computed line amounts, summaries and UI identifiers from editable requests.
+**Amounts.** Send decimal strings with a dot, no grouping and no currency symbols. JSON numbers are accepted. Decimal output values use strings. For each row, the server rounds `quantity × unit_price` to cents with `ROUND_HALF_UP`, subtracts `round(basis × discount_percent / 100)` when `discount_percent` is set, sums these line nets per VAT category and rate, applies the percentage to each group and rounds each group to cents. Gross equals net plus tax. Payable equals gross less prepayment. Incomplete lines can contribute zero or have no VAT group. Keep those totals visibly provisional. The server derives totals from inputs. Omit computed line amounts, summaries and UI identifiers from editable requests.
 
 A complete sample accepted by the tested exports is in [invoice.json](examples/invoice.json). A minimal classic invoice is shown here.
 
@@ -120,7 +126,7 @@ Inspection identifies the guideline in the XML. A raw EN 16931 CII file and the 
 
 ## Endpoint contracts
 
-The examples assume `API=http://127.0.0.1:8000`. All success cases below use HTTP 200. JSON responses use `application/json`. See [failure handling](#failures-and-limits) for every operation.
+The examples use the `API` variable set above. All success cases below use HTTP 200. JSON responses use `application/json`. See [failure handling](#failures-and-limits) for every operation.
 
 ### GET /health
 
@@ -139,6 +145,8 @@ Send a JSON object. Every top-level key is optional.
 | `invoice` | InvoiceDraft. When omitted, the server creates one blank line. |
 | `edits` | Up to 200 edits in order. Each requires a `field` and a `value`. |
 | `mode` | `edit` by default, or `print` for the clean final layout |
+| `language` | Optional `"de"` or `"en"`; overrides `Accept-Language` (defaults to `"de"`) |
+| `visible_columns` | Optional subset of `["discount", "tax", "unit"]` controlling optional table columns. Defaults to `["discount", "tax"]` when omitted or null. |
 
 A field is a slash-delimited pointer to an existing scalar, with up to three segments and 120 characters. Use names from the latest preview, for example `/buyer/city`, `/payment/iban`, `/lines/0/unit_price`. The server creates an empty payment object for a nested payment edit. A value is a string, number, boolean or null, subject to the destination field’s validation. An empty string in an edit clears the field. Missing row indexes cause `UNKNOWN_VISUAL_FIELD`. Change the array itself to create or remove rows.
 
@@ -160,7 +168,7 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @examples/preview-re
 
 ### POST /v1/invoices/pdf
 
-Send the complete Invoice object directly as JSON. Returns `application/pdf` with a suggested invoice-number filename. The PDF contains the rendered invoice. This endpoint applies the base model checks. Select the electronic endpoint for a file with invoice XML.
+Send the complete Invoice object directly as JSON (`CreatePdf`), with optional `language` (`"de" | "en"`) and `visible_columns` (`("discount" | "tax" | "unit")[]`) properties. Returns `application/pdf` with a suggested invoice-number filename. The PDF contains the rendered invoice. This endpoint applies the base model checks. Select the electronic endpoint for a file with invoice XML.
 
 ```sh
 curl -fsS -H 'Content-Type: application/json' --data-binary @examples/invoice.json "$API/v1/invoices/pdf" -o ordinary.pdf
@@ -170,7 +178,7 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @examples/invoice.js
 
 ### POST /v1/e-invoices
 
-JSON body requires `invoice` as a complete Invoice object. Optional `profile` is one of the eight output choices above. Returns `application/pdf` for hybrid profiles and `application/xml` for raw XML. The backend checks generated XML and validates generated hybrid files. A failed rules check returns 422 with `detail.validation`.
+JSON body requires `invoice` as a complete Invoice object. Optional `profile` is one of the eight output choices above; optional `language` (`"de" | "en"`) and `visible_columns` control hybrid PDF rendering. Returns `application/pdf` for hybrid profiles and `application/xml` for raw XML. The backend checks generated XML and validates generated hybrid files. A failed rules check returns 422 with `detail.validation`.
 
 ```sh
 curl -fsS -H 'Content-Type: application/json' --data-binary @examples/einvoice-request.json "$API/v1/e-invoices" -o hybrid.pdf
@@ -255,7 +263,7 @@ curl -fsS -F 'file=@examples/attachment.xml' "$API/v1/e-invoices/attachments/0?s
 
 ### POST /v1/e-invoices/to-pdf
 
-Required multipart field `file` contains one XML invoice. Returns `application/pdf`. The visible pages use the source amounts. The PDF/A-3 document includes the uploaded XML bytes unchanged. A recognized CII profile that passes validation is embedded with its profile metadata. UBL and other readable XML use a generic archival attachment. A separately requested validity report is the basis for any “validated” status.
+Required multipart field `file` contains one XML invoice. Optional text part `language` (`"de"` or `"en"`) overrides `Accept-Language`. Returns `application/pdf`. The visible pages use the source amounts. The PDF/A-3 document includes the uploaded XML bytes unchanged. A recognized CII profile that passes validation is embedded with its profile metadata. UBL and other readable XML use a generic archival attachment. A separately requested validity report is the basis for any “validated” status.
 
 ```sh
 curl -fsS -F 'file=@examples/invoice-ubl.xml' "$API/v1/e-invoices/to-pdf" -o readable.pdf
@@ -265,7 +273,7 @@ curl -fsS -F 'file=@examples/invoice-ubl.xml' "$API/v1/e-invoices/to-pdf" -o rea
 
 ### POST /v1/e-invoices/to-pdf/batch
 
-Repeat the required multipart field `files` for one or more XML files or an unencrypted ZIP containing XML. Repeating the same part name is required for separate files. The form key is exactly `files`.
+Repeat the required multipart field `files` for one or more XML files or an unencrypted ZIP containing XML. Repeating the same part name is required for separate files. The form key is exactly `files`. Optional text part `language` (`"de"` or `"en"`) overrides `Accept-Language`.
 
 Returns `application/zip` with suggested name `invoices.zip`. Output names include a one-based sequence and original stem. Open `report.json` inside the ZIP. Each entry has `file` and exactly one of `output` (the generated PDF name), `error` (code and message) or `validation` (a failed validation report). A valid request can return a ZIP containing only a report when all inputs fail.
 

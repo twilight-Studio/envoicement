@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Decimal from "decimal.js";
-import { ArrowRight, Check, Download, FileCode2, FileText, Loader2, ScanLine, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, Download, FileCode2, FileText, Loader2, ScanLine, ShieldCheck, Sparkles } from "lucide-react";
 import { api, formatMoney, getLocalizedProfiles, saveDownload } from "@/lib/api";
 import { InvoiceApiError, isCompletePreview, type ConvertPdfRequest, type FieldError, type InvoiceDraft, type PdfInspection, type PreviewResponse, type Profile, type ValidationResult } from "@/lib/invoice-api";
+import type { ConversionCheckResponse } from "@/app/api/ai-check/route";
 import { InvoiceForm } from "@/components/invoice-form";
 import { PdfPreview } from "@/components/pdf-preview";
 import { SourceView } from "@/components/source-view";
@@ -102,6 +103,9 @@ export function ConversionWorkspace() {
   const [success, setSuccess] = useState<string | null>(null);
   const [showUpload, setShowUpload] = useState(true);
   const [editorOpen, setEditorOpen] = useState(true);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiResult, setAiResult] = useState<ConversionCheckResponse | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
   const revision = useRef(0);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => { revision.current += 1; pending.current?.abort(); }, []);
@@ -115,6 +119,8 @@ export function ConversionWorkspace() {
     setError(null);
     setErrorContext(null);
     setSuccess(null);
+    setAiResult(null);
+    setAiError(null);
     if (clearPreview) setPreview(null);
   }
 
@@ -187,6 +193,35 @@ export function ConversionWorkspace() {
     }
   }
 
+  async function runConversionCheck() {
+    if (!draft || !inspection) return;
+    setAiBusy(true);
+    setAiError(null);
+    setAiResult(null);
+    try {
+      const sourceText = inspection.source === "pdf-text-or-ocr"
+        ? inspection.pages.map(p => p.text).join("\n")
+        : JSON.stringify(inspection.view.invoice);
+      const res = await fetch("/api/ai-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          draft,
+          sourceText,
+          payable: preview?.totals.payable ?? inspection.source_totals.due,
+          locale,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.detail || `HTTP ${res.status}`);
+      setAiResult(data as ConversionCheckResponse);
+    } catch (cause) {
+      setAiError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   const xmlAvailable = inspection !== null && inspection.source !== "pdf-text-or-ocr";
   const sourceXmlInvalid = inspection?.source === "supplied-xml" && sourceValidation?.valid === false;
   const preserveAvailable = xmlAvailable && !sourceXmlInvalid;
@@ -211,10 +246,10 @@ export function ConversionWorkspace() {
     let request: ConvertPdfRequest;
     if (mode === "reviewed") {
       if (!preview || !isCompletePreview(preview)) return;
-      request = { pdf, invoice: preview.invoice, profile };
+      request = { pdf, invoice: preview.invoice, profile, language: locale };
     } else {
       if (inspection.source === "pdf-text-or-ocr") return;
-      request = { pdf, ...(inspection.source === "supplied-xml" && sourceXml ? { source_xml: sourceXml } : {}), ...(reuseProfile !== "auto" ? { profile: reuseProfile } : {}) };
+      request = { pdf, language: locale, ...(inspection.source === "supplied-xml" && sourceXml ? { source_xml: sourceXml } : {}), ...(reuseProfile !== "auto" ? { profile: reuseProfile } : {}) };
     }
     pending.current?.abort();
     const current = ++revision.current;
@@ -315,7 +350,42 @@ export function ConversionWorkspace() {
               {preview && <Notice tone={complete ? "success" : "warning"}>{complete ? (isDe ? "Der geprüfte Entwurf ist vollständig. Prüfen Sie die Summen unten und bestätigen Sie die Prüfung." : "The reviewed draft is complete. Check the totals below and confirm your review.") : (isDe ? `${preview.invoice_errors.length} ${preview.invoice_errors.length === 1 ? "Rechnungsfeld erfordert" : "Rechnungsfelder erfordern"} Aufmerksamkeit. Korrigieren Sie die Angaben und aktualisieren Sie die Vorschau.` : `${preview.invoice_errors.length} invoice ${preview.invoice_errors.length === 1 ? "field needs" : "fields need"} attention. Correct the details and refresh the preview.`)}</Notice>}
             </div></details>
             <AmountComparison inspection={inspection} preview={preview} />
-            {preview && <details className={`card ${styles.sourceDetails}`}><summary>{isDe ? "Vorschau der geprüften Rechnung" : "Reviewed invoice preview"} <span>{complete ? (isDe ? "Vollständiger Entwurf" : "Complete draft") : (isDe ? "Vorläufiger Entwurf" : "Provisional draft")}</span></summary><div className={styles.previewBody}><PdfPreview base64={preview.pdf_base64} fields={preview.fields} /></div></details>}
+            <section className={`card ${styles.section}`}>
+              <div className={styles.sectionHeading}>
+                <div>
+                  <span className="eyebrow">{isDe ? "KONVERTIERUNGSPRÜFUNG" : "CONVERSION AUDIT"}</span>
+                  <h2>{isDe ? "Felder gegen Original abgleichen" : "Verify conversion against source"}</h2>
+                </div>
+                <button type="button" className="button button-secondary" disabled={aiBusy || !draft} onClick={() => void runConversionCheck()}>
+                  {aiBusy ? <Loader2 className="spinner" size={16} /> : <Sparkles size={16} />}
+                  {aiBusy ? (isDe ? "Prüfe…" : "Checking…") : (isDe ? "Konvertierung prüfen" : "Check conversion")}
+                </button>
+              </div>
+              {aiError && <Notice tone="warning">{aiError}</Notice>}
+              {aiResult && (
+                <div style={{ display: "grid", gap: "12px", marginTop: "10px" }}>
+                  <Notice tone={aiResult.passed ? "success" : "warning"}>
+                    <strong>{aiResult.mode === "ai" ? (isDe ? "KI-Prüfung" : "AI Check") : (isDe ? "Textabgleich" : "Source Check")}:</strong> {aiResult.summary}
+                  </Notice>
+                  <div className={styles.tableScroll}>
+                    <table className={styles.comparisonTable}>
+                      <thead><tr><th>{isDe ? "Feld" : "Field"}</th><th>{isDe ? "Status" : "Status"}</th><th>{isDe ? "Detail" : "Detail"}</th></tr></thead>
+                      <tbody>
+                        {aiResult.checks.map(item => (
+                          <tr key={item.field}>
+                            <th scope="row">{item.label}</th>
+                            <td><span className={`${styles.matchBadge} ${item.status === "verified" ? styles.match : item.status === "mismatch" ? styles.different : styles.unknown}`}>{item.status === "verified" ? (isDe ? "Bestätigt" : "Verified") : item.status === "mismatch" ? (isDe ? "Abweichung" : "Mismatch") : (isDe ? "Ungeprüft" : "Unverified")}</span></td>
+                            <td>{item.detail}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {aiResult.notes.map((note, idx) => <p key={idx} className={styles.helper}>{note}</p>)}
+                </div>
+              )}
+            </section>
+            {preview && <details className={`card ${styles.sourceDetails}`}><summary>{isDe ? "Vorschau der geprüften Rechnung" : "Reviewed invoice preview"} <span>{complete ? (isDe ? "Vollständiger Entwurf" : "Complete draft") : (isDe ? "Vorläufiger Entwurf" : "Provisional draft")}</span></summary><div className={styles.previewBody}><PdfPreview base64={preview.pdf_base64} fields={preview.fields} nativeLanguagePdf={Boolean(preview.invoice?.logo_base64 !== undefined || preview.fields.some(f => f.field === "/logo_base64"))} /></div></details>}
           </>}
 
       </div>

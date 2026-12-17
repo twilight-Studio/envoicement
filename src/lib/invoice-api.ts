@@ -24,6 +24,8 @@ export type DetectedProfile =
 
 export type DocumentType = "380" | "381";
 export type TaxCategory = "S" | "Z" | "E" | "AE" | "K" | "G" | "O" | "L" | "M";
+export type Language = "de" | "en";
+export type VisibleColumn = "discount" | "tax" | "unit";
 export type IsoDate = string;  // YYYY-MM-DD, without a time zone
 export type DecimalInput = string | number;  // Prefer "12.30". Responses use decimal strings.
 
@@ -38,6 +40,7 @@ export interface PartyDraft {
   tax_id?: string | null;
   registration_id?: string | null;
   email?: string | null;
+  website?: string | null;
   electronic_address?: string | null;
   electronic_address_scheme?: string | null;
   contact_name?: string | null;
@@ -67,6 +70,7 @@ export interface InvoiceLineDraft<Amount extends DecimalInput = DecimalInput> {
   quantity?: Amount | null;
   unit_code?: string | null;
   unit_price?: Amount | null;
+  discount_percent?: Amount | null;
   tax_category?: TaxCategory | null;
   tax_rate?: Amount | null;
   tax_exemption_reason?: string | null;
@@ -102,6 +106,7 @@ export interface InvoiceDraft<Amount extends DecimalInput = DecimalInput> {
   payment?: PaymentDraft | null;
   document_type?: DocumentType;
   prepaid_amount?: Amount | null;
+  logo_base64?: string | null;
 }
 
 /** Final invoice input. The server also checks constraints and profile-specific rules. */
@@ -115,9 +120,16 @@ export interface Invoice extends InvoiceDraft {
   payment?: Payment | null;
 }
 
+export interface CreatePdfRequest extends Invoice {
+  language?: Language | null;
+  visible_columns?: VisibleColumn[] | null;
+}
+
 export interface CreateEInvoiceRequest {
   invoice: Invoice;
   profile?: Profile; // Defaults to zugferd-en16931
+  language?: Language | null;
+  visible_columns?: VisibleColumn[] | null;
 }
 
 export interface VisualEdit {
@@ -131,6 +143,8 @@ export interface PreviewRequest {
   edits?: VisualEdit[];
   /** Print mode requires a complete invoice after edits. */
   mode?: "edit" | "print";
+  language?: Language | null;
+  visible_columns?: VisibleColumn[] | null;
 }
 
 export interface FieldBox {
@@ -302,7 +316,7 @@ export interface PdfXmlInspection {
 export type PdfInspection = PdfTextInspection | PdfXmlInspection;
 
 /** Omitting both input variants requests the PDF's existing invoice XML. */
-export type ConvertPdfRequest = { pdf: File; profile?: Profile } & (
+export type ConvertPdfRequest = { pdf: File; profile?: Profile; language?: Language } & (
   | { invoice: Invoice; source_xml?: never }
   | { invoice?: never; source_xml?: File }
 );
@@ -379,15 +393,17 @@ export function decodePreview(base64: string): Uint8Array {
   return Uint8Array.from(atob(base64), character => character.charCodeAt(0));
 }
 
-function singleFile(file: File): FormData {
+function singleFile(file: File, language?: Language): FormData {
   const form = new FormData();
   form.append("file", file);
+  if (language) form.append("language", language);
   return form;
 }
 
-function batchFiles(files: readonly File[]): FormData {
+function batchFiles(files: readonly File[], language?: Language): FormData {
   const form = new FormData();
   for (const file of files) form.append("files", file);
+  if (language) form.append("language", language);
   return form;
 }
 
@@ -397,6 +413,7 @@ function pdfForm(input: InspectPdfRequest | ConvertPdfRequest): FormData {
   if (input.source_xml) form.append("source_xml", input.source_xml);
   if ("invoice" in input && input.invoice) form.append("invoice", JSON.stringify(input.invoice));
   if ("profile" in input && input.profile) form.append("profile", input.profile);
+  if ("language" in input && input.language) form.append("language", input.language);
   return form;
 }
 
@@ -469,7 +486,7 @@ export function createInvoiceApi(baseUrl = "", getLocale?: () => string) {
     health: (signal?: AbortSignal) => json<{ status: "ok" }>("/health", undefined, signal),
     preview: (input: PreviewRequest = {}, signal?: AbortSignal) =>
       json<PreviewResponse>("/v1/invoices/preview", input, signal),
-    createPdf: (invoice: Invoice, signal?: AbortSignal) =>
+    createPdf: (invoice: CreatePdfRequest, signal?: AbortSignal) =>
       download("/v1/invoices/pdf", invoice, signal),
     createEInvoice: (input: CreateEInvoiceRequest, signal?: AbortSignal) =>
       download("/v1/e-invoices", input, signal),
@@ -481,10 +498,10 @@ export function createInvoiceApi(baseUrl = "", getLocale?: () => string) {
       json<InvoiceView>("/v1/e-invoices/inspect", singleFile(file), signal),
     attachment: (file: File, index: number, source: "xml" | "pdf" = "xml", signal?: AbortSignal) =>
       download(`/v1/e-invoices/attachments/${index}?source=${source}`, singleFile(file), signal),
-    toPdf: (file: File, signal?: AbortSignal) =>
-      download("/v1/e-invoices/to-pdf", singleFile(file), signal),
-    toPdfBatch: (files: readonly File[], signal?: AbortSignal) =>
-      download("/v1/e-invoices/to-pdf/batch", batchFiles(files), signal),
+    toPdf: (file: File, signal?: AbortSignal, language?: Language) =>
+      download("/v1/e-invoices/to-pdf", singleFile(file, language), signal),
+    toPdfBatch: (files: readonly File[], signal?: AbortSignal, language?: Language) =>
+      download("/v1/e-invoices/to-pdf/batch", batchFiles(files, language), signal),
     validate: (file: File, signal?: AbortSignal) =>
       json<ValidationResult>("/v1/e-invoices/validate", singleFile(file), signal),
     validateBatch: (files: readonly File[], signal?: AbortSignal) =>

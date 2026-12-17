@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, CheckCheck, Eye, FilePenLine, FileText, LayoutPanelLeft, LoaderCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
-import type { FieldError, InvoiceDraft, PreviewResponse, Profile } from "@/lib/invoice-api";
+import { ArrowDownToLine, CheckCheck, Columns3, Eye, FilePenLine, FileText, LayoutPanelLeft, LoaderCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
+import type { FieldError, InvoiceDraft, PreviewResponse, Profile, VisibleColumn } from "@/lib/invoice-api";
 import { InvoiceApiError, isCompletePreview } from "@/lib/invoice-api";
 import { api, getLocalizedProfiles, saveDownload } from "@/lib/api";
 import { useWorkspace } from "@/components/workspace-provider";
 import { ApiError, Field, Notice, PageHeading } from "@/components/ui";
-import { InvoiceForm, fieldErrorPath, getDraftField, setDraftField } from "./invoice-form";
-import { PdfPreview } from "./pdf-preview";
+import { InvoiceForm, fieldErrorPath } from "./invoice-form";
+import { InvoiceSheet } from "./invoice-sheet";
 import styles from "./editor.module.css";
 
 function errorsFrom(error: unknown): FieldError[] {
@@ -16,12 +16,17 @@ function errorsFrom(error: unknown): FieldError[] {
 }
 
 export function InvoiceEditor() {
-  const { draft, setDraft, addActivity, locale } = useWorkspace();
+  const { draft, setDraft, addActivity, locale, connection } = useWorkspace();
   const isDe = locale === "de";
   const [editorMode, setEditorMode] = useState<"form" | "visual">("form");
   const [layoutMode, setLayoutMode] = useState<"edit" | "print">("edit");
   const [profile, setProfile] = useState<Profile>("zugferd-en16931");
   const [output, setOutput] = useState<"electronic" | "classic">("electronic");
+  const [visibleColumns, setVisibleColumns] = useState<VisibleColumn[]>(["discount", "tax"]);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [clientLogo, setClientLogo] = useState<string | null>(null);
+  const [clientWebsite, setClientWebsite] = useState("");
+  const [clientDiscounts, setClientDiscounts] = useState<Record<number, string>>({});
   const [preview, setPreview] = useState<PreviewResponse>();
   const [previewDraft, setPreviewDraft] = useState<InvoiceDraft>();
   const [loading, setLoading] = useState(false);
@@ -38,6 +43,12 @@ export function InvoiceEditor() {
   useEffect(() => { draftRef.current = draft; }, [draft]);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; const currentRevision = revision; const currentController = controller; return () => { mounted.current = false; currentRevision.current++; currentController.current?.abort(); }; }, []);
+  const supportsNewLayoutRef = useRef(false);
+  const visibleColumnsRef = useRef(visibleColumns);
+  useEffect(() => { visibleColumnsRef.current = visibleColumns; }, [visibleColumns]);
+  const localeRef = useRef(locale);
+  useEffect(() => { localeRef.current = locale; }, [locale]);
+
   const requestPreview = useCallback(async (snapshot: InvoiceDraft, mode: "edit" | "print") => {
     const requestRevision = ++revision.current;
     controller.current?.abort();
@@ -46,8 +57,20 @@ export function InvoiceEditor() {
     setLoading(true);
     setError(undefined);
     try {
-      const result = await api.preview(Object.keys(snapshot).length ? { invoice: snapshot, mode } : {}, requestController.signal);
+      const extras = supportsNewLayoutRef.current
+        ? { language: localeRef.current, visible_columns: visibleColumnsRef.current }
+        : {};
+      const result = await api.preview(
+        Object.keys(snapshot).length ? { invoice: snapshot, mode, ...extras } : extras,
+        requestController.signal
+      );
       if (!mounted.current || requestRevision !== revision.current || snapshot !== draftRef.current) return undefined;
+      const detectedNew = Boolean(
+        result.invoice?.logo_base64 !== undefined ||
+        result.invoice?.seller?.website !== undefined ||
+        result.fields.some(f => f.field === "/logo_base64" || f.field === "/seller/website" || /\/discount_percent$/.test(f.field))
+      );
+      supportsNewLayoutRef.current = detectedNew;
       setPreview(result);
       setPreviewDraft(snapshot);
       return result;
@@ -66,7 +89,16 @@ export function InvoiceEditor() {
     setLoading(true);
     const timer = window.setTimeout(() => { void requestPreview(draft, layoutMode); }, 450);
     return () => window.clearTimeout(timer);
-  }, [draft, layoutMode, retry, requestPreview, busy]);
+  }, [draft, layoutMode, visibleColumns, retry, requestPreview, busy]);
+
+  const initialLocaleRef = useRef(locale);
+  useEffect(() => {
+    if (initialLocaleRef.current === locale) return;
+    initialLocaleRef.current = locale;
+    if (connection === "online" && !busy) {
+      void requestPreview(draftRef.current, layoutMode);
+    }
+  }, [locale, connection, busy, layoutMode, requestPreview]);
 
   const updateDraft = (next: InvoiceDraft) => {
     revision.current++;
@@ -118,7 +150,10 @@ export function InvoiceEditor() {
         setLayoutMode("edit");
         return;
       }
-      const result = output === "classic" ? await api.createPdf(current.invoice) : await api.createEInvoice({ invoice: current.invoice, profile });
+      const extras = supportsNewLayoutRef.current ? { language: locale, visible_columns: visibleColumns } : {};
+      const result = output === "classic"
+        ? await api.createPdf({ ...current.invoice, ...extras })
+        : await api.createEInvoice({ invoice: current.invoice, profile, ...extras });
       if (!mounted.current) return;
       saveDownload(result);
       setDownloaded(result.filename);
@@ -143,9 +178,124 @@ export function InvoiceEditor() {
         : (isDe ? "Entwurf in Arbeit" : "Draft in progress");
   const selectedLineIndex = selectedField?.match(/^\/lines\/(\d+)\//)?.[1];
 
+  const schemaExtras = {
+    logo: preview?.invoice?.logo_base64 !== undefined || Boolean(preview?.fields.some(f => f.field === "/logo_base64")),
+    website: preview?.invoice?.seller?.website !== undefined || Boolean(preview?.fields.some(f => f.field === "/seller/website")),
+    discount: preview?.invoice?.lines?.[0]?.discount_percent !== undefined || Boolean(preview?.fields.some(f => /\/discount_percent$/.test(f.field))),
+  };
+  const supportsNewLayout = schemaExtras.logo || schemaExtras.website || schemaExtras.discount;
+  const toggleColumn = (column: VisibleColumn) => {
+    setVisibleColumns(currentCols =>
+      currentCols.includes(column) ? currentCols.filter(item => item !== column) : [...currentCols, column]
+    );
+  };
+  const effectiveDraft: InvoiceDraft = supportsNewLayout
+    ? draft
+    : {
+        ...draft,
+        logo_base64: clientLogo ?? draft.logo_base64 ?? null,
+        seller: {
+          ...draft.seller,
+          website: clientWebsite || draft.seller?.website || undefined,
+        },
+        lines: (draft.lines ?? []).map((line, index) => ({
+          ...line,
+          discount_percent: clientDiscounts[index] ?? line.discount_percent ?? undefined,
+        })),
+      };
+  const handleDraftChange = (next: InvoiceDraft) => {
+    if (supportsNewLayout) {
+      updateDraft(next);
+      return;
+    }
+    setClientLogo(next.logo_base64 ?? null);
+    setClientWebsite(next.seller?.website ?? "");
+    const nextDiscounts: Record<number, string> = {};
+    (next.lines ?? []).forEach((line, index) => {
+      if (line.discount_percent !== undefined && line.discount_percent !== null && String(line.discount_percent) !== "") {
+        nextDiscounts[index] = String(line.discount_percent);
+      }
+    });
+    setClientDiscounts(nextDiscounts);
+
+    const { logo_base64: removedLogo, ...restTop } = next;
+    void removedLogo;
+    const restSeller = next.seller
+      ? (({ website: removedWebsite, ...sellerRest }) => {
+          void removedWebsite;
+          return sellerRest;
+        })(next.seller)
+      : next.seller;
+    const restLines = (next.lines ?? []).map(({ discount_percent: removedDiscount, ...lineRest }) => {
+      void removedDiscount;
+      return lineRest;
+    });
+    updateDraft({ ...restTop, seller: restSeller, lines: restLines });
+  };
+
   const pdfPanel = <div className={styles.previewPanel}>
-    <div className={styles.previewHeader}><div className={styles.previewHeading}><FileText size={17} /><span>{layoutMode === "print" ? (isDe ? "Druckvorschau" : "Print preview") : editorMode === "visual" ? (isDe ? "Direkt auf der Rechnung bearbeiten" : "Edit on the invoice") : (isDe ? "Live-Vorschau" : "Live preview")}</span></div><div className={styles.previewActions}>{editorMode === "visual" && layoutMode === "edit" && <><button type="button" className={styles.textButton} onClick={() => { const snapshot = draftRef.current; updateDraft({ ...snapshot, lines: [...(snapshot.lines ?? []), { quantity: "1", unit_code: "C62", tax_category: "S" }] }); setSelectedField(null); }} disabled={busy || (draft.lines?.length ?? 0) >= 200}><Plus size={15} /> {isDe ? "Position hinzufügen" : "Add line item"}</button>{selectedLineIndex !== undefined && <button type="button" className={styles.textButton} onClick={() => { const index = Number(selectedLineIndex); const snapshot = draftRef.current; updateDraft({ ...snapshot, lines: (snapshot.lines ?? []).filter((_, lineIndex) => lineIndex !== index) }); setSelectedField(null); }} disabled={busy}><Trash2 size={14} /> {isDe ? "Position entfernen" : "Remove line"}</button>}</>}<button type="button" className={styles.textButton} onClick={() => void togglePrint()} disabled={busy}><Eye size={15} /> {layoutMode === "print" ? (isDe ? "Zurück zum Bearbeiten" : "Back to editing") : (isDe ? "Drucklayout" : "Print layout")}</button></div></div>
-    <div className={styles.paperArea}><PdfPreview base64={preview?.pdf_base64} fields={layoutMode === "edit" ? preview?.fields : []} preserveDuringUpdate interactiveDisabled={busy} selectedField={selectedField} onFieldClick={layoutMode === "edit" ? field => { setEditorMode("visual"); setSelectedField(field); } : undefined} fieldValue={field => getDraftField(draft, field)} onFieldChange={(field, raw) => updateDraft(setDraftField(draftRef.current, field, raw))} fieldError={field => uniqueErrors.find(item => fieldErrorPath(item) === field)?.msg} /></div>
+    <div className={styles.previewHeader}>
+      <div className={styles.previewHeading}><FileText size={17} /><span>{layoutMode === "print" ? (isDe ? "Druckvorschau" : "Print preview") : editorMode === "visual" ? (isDe ? "Direkt auf der Rechnung bearbeiten" : "Edit on the invoice") : (isDe ? "Live-Vorschau" : "Live preview")}</span></div>
+      <div className={styles.previewActions}>
+        {editorMode === "visual" && layoutMode === "edit" && <>
+          <button type="button" className={styles.textButton} onClick={() => { const snapshot = draftRef.current; updateDraft({ ...snapshot, lines: [...(snapshot.lines ?? []), { quantity: "1", unit_code: "C62", tax_category: "S" }] }); setSelectedField(null); }} disabled={busy || (draft.lines?.length ?? 0) >= 200}><Plus size={15} /> {isDe ? "Zeile zufügen" : "Add line"}</button>
+          {selectedLineIndex !== undefined && <button type="button" className={styles.textButton} onClick={() => { const index = Number(selectedLineIndex); const snapshot = draftRef.current; updateDraft({ ...snapshot, lines: (snapshot.lines ?? []).filter((_, lineIndex) => lineIndex !== index) }); setSelectedField(null); }} disabled={busy}><Trash2 size={14} /> {isDe ? "Position entfernen" : "Remove line"}</button>}
+        </>}
+        {supportsNewLayout && layoutMode === "edit" && (
+          <div className={styles.columnsWrap}>
+            <button type="button" className={styles.textButton} aria-expanded={columnsOpen} onClick={() => setColumnsOpen(open => !open)}>
+              <Columns3 size={14} /> {isDe ? "Spalten konfigurieren" : "Configure columns"}
+            </button>
+            {columnsOpen && (
+              <div className={styles.columnsPopover} role="group" aria-label={isDe ? "Tabellenspalten" : "Table columns"}>
+                {([
+                  ["discount", isDe ? "Rabatt" : "Discount"],
+                  ["tax", isDe ? "Steuer" : "Tax"],
+                  ["unit", isDe ? "Einheit" : "Unit"],
+                ] as [VisibleColumn, string][]).map(([col, label]) => (
+                  <label key={col}>
+                    <input type="checkbox" checked={visibleColumns.includes(col)} onChange={() => toggleColumn(col)} />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <button type="button" className={styles.textButton} onClick={() => void togglePrint()} disabled={busy}><Eye size={15} /> {layoutMode === "print" ? (isDe ? "Zurück zum Bearbeiten" : "Back to editing") : (isDe ? "Drucklayout" : "Print layout")}</button>
+      </div>
+    </div>
+    <div className={styles.paperArea}>
+      <InvoiceSheet
+        draft={effectiveDraft}
+        totals={current ? preview?.totals : undefined}
+        errors={uniqueErrors}
+        mode={layoutMode}
+        selectedField={selectedField}
+        onSelectField={setSelectedField}
+        onChange={handleDraftChange}
+        visibleColumns={visibleColumns}
+        onToggleColumn={toggleColumn}
+        canAddLine={(effectiveDraft.lines?.length ?? 0) < 200}
+        onAddLine={() => {
+          handleDraftChange({
+            ...effectiveDraft,
+            lines: [...(effectiveDraft.lines ?? []), { quantity: "1", unit_code: "C62", tax_category: "S" }],
+          });
+          setSelectedField(null);
+        }}
+        onRemoveLine={index => {
+          const nextLines = (effectiveDraft.lines ?? []).filter((_, idx) => idx !== index);
+          handleDraftChange({
+            ...effectiveDraft,
+            lines: nextLines.length > 0 ? nextLines : [{ quantity: "1", unit_code: "C62", tax_category: "S" }],
+          });
+          setSelectedField(null);
+        }}
+        interactiveDisabled={busy}
+        compact={editorMode === "form"}
+      />
+    </div>
     <div className={styles.previewFooter}><span className={`${styles.statusDot} ${complete ? styles.statusReady : ""}`} /><span>{status}</span>{loading && <LoaderCircle size={13} className="spinner" />}<span className={styles.previewSize}>{isDe ? "A4 · Hochformat" : "A4 · Portrait"}</span></div>
   </div>;
 
@@ -156,13 +306,25 @@ export function InvoiceEditor() {
     {actionError != null && <div className={styles.errorBar}><ApiError error={actionError} /></div>}
     <div className={`${styles.editorGrid} ${editorMode === "visual" ? styles.visualGrid : ""}`}>
       <div className={styles.editorMain}>
-        {editorMode === "form" ? <div className={`card ${styles.formCard}`}><div className={styles.formCardHeader}><h2>{isDe ? "Rechnungsangaben" : "Invoice information"}</h2><span className={styles.softBadge}>{isDe ? "Entwurf" : "Draft"}</span></div><div className={styles.formScroll}><fieldset className={styles.editorFieldset} disabled={busy}><InvoiceForm value={draft} onChange={updateDraft} errors={uniqueErrors} /></fieldset></div></div> : pdfPanel}
+        {editorMode === "form" ? <div className={`card ${styles.formCard}`}><div className={styles.formCardHeader}><h2>{isDe ? "Rechnungsangaben" : "Invoice information"}</h2><span className={styles.softBadge}>{isDe ? "Entwurf" : "Draft"}</span></div><div className={styles.formScroll}><fieldset className={styles.editorFieldset} disabled={busy}><InvoiceForm value={effectiveDraft} onChange={handleDraftChange} errors={uniqueErrors} extras={{ logo: true, website: true, discount: true }} /></fieldset></div></div> : pdfPanel}
       </div>
       <aside className={styles.editorAside}>
         {editorMode === "form" && pdfPanel}
         <div className={`card ${styles.exportCard}`}>
           <div className={styles.exportHeading}><h2>{isDe ? "Gesamtsumme" : "Invoice total"}</h2><span className={styles.currencyTag}>{currency}</span></div>
-          <dl className={styles.totals}><div><dt>{isDe ? "Nettobetrag" : "Subtotal"}</dt><dd>{preview?.totals.net ?? "—"}</dd></div><div><dt>{isDe ? "Umsatzsteuer" : "VAT"}</dt><dd>{preview?.totals.tax ?? "—"}</dd></div>{preview?.totals.prepaid !== "0.00" && preview?.totals.prepaid && <div><dt>{isDe ? "Bereits bezahlt" : "Already paid"}</dt><dd>− {preview.totals.prepaid}</dd></div>}<div className={styles.totalDue}><dt>{isDe ? "Zahlbetrag" : "Amount due"}</dt><dd>{preview?.totals.payable ?? "—"}<small>{currency}</small></dd></div></dl>
+          <dl className={styles.totals}>
+            <div><dt>{isDe ? "Nettobetrag" : "Subtotal"}</dt><dd>{preview?.totals.net ?? "—"}</dd></div>
+            {preview?.totals.taxes?.length
+              ? preview.totals.taxes.map((group, idx) => (
+                <div key={`${group.category}-${group.rate ?? "none"}-${idx}`}>
+                  <dt>{isDe ? "Steuer" : "VAT"}{group.rate != null ? ` ${group.rate}%` : ` (${group.category})`}</dt>
+                  <dd>{group.amount}</dd>
+                </div>
+              ))
+              : <div><dt>{isDe ? "Umsatzsteuer" : "VAT"}</dt><dd>{preview?.totals.tax ?? "—"}</dd></div>}
+            {preview?.totals.prepaid !== "0.00" && preview?.totals.prepaid && <div><dt>{isDe ? "Bereits bezahlt" : "Already paid"}</dt><dd>− {preview.totals.prepaid}</dd></div>}
+            <div className={styles.totalDue}><dt>{isDe ? "Zahlbetrag" : "Amount due"}</dt><dd>{preview?.totals.payable ?? "—"}<small>{currency}</small></dd></div>
+          </dl>
           {!complete && <p className={styles.provisional}>{isDe ? "Vorläufige Summen" : "Provisional totals"} · {uniqueErrors.length ? (isDe ? `${uniqueErrors.length} ${uniqueErrors.length === 1 ? "Feld" : "Felder"} prüfen` : `${uniqueErrors.length} field${uniqueErrors.length === 1 ? "" : "s"} to review`) : (isDe ? "Rechnung zur Bestätigung vervollständigen" : "complete the invoice to confirm")}</p>}
           <div className={styles.exportDivider} />
           <fieldset className={styles.editorFieldset} disabled={busy}>

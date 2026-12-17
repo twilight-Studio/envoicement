@@ -55,7 +55,7 @@ export function RenderingWorkspace() {
     setBusy(true); setError(null); setOutput(null); setReport(null); setReportError(null);
     const batch = files.length > 1 || /\.zip$/i.test(files[0].name);
     try {
-      const result = batch ? await api.toPdfBatch(files, next.signal) : await api.toPdf(files[0], next.signal);
+      const result = batch ? await api.toPdfBatch(files, next.signal, locale) : await api.toPdf(files[0], next.signal, locale);
       if (next.signal.aborted) return;
       setOutput(result);
       if (batch) {
