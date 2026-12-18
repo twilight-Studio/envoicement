@@ -6,7 +6,7 @@ import type { FieldError, InvoiceDraft, PreviewResponse, Profile, VisibleColumn 
 import { InvoiceApiError, isCompletePreview } from "@/lib/invoice-api";
 import { api, getLocalizedProfiles, saveDownload } from "@/lib/api";
 import { useWorkspace } from "@/components/workspace-provider";
-import { ApiError, Field, Notice, PageHeading } from "@/components/ui";
+import { ApiError, DisabledTooltip, Field, Notice, PageHeading } from "@/components/ui";
 import { InvoiceForm, fieldErrorPath } from "./invoice-form";
 import { InvoiceSheet } from "./invoice-sheet";
 import styles from "./editor.module.css";
@@ -331,7 +331,9 @@ export function InvoiceEditor() {
             <Field label={isDe ? "Exportieren als" : "Export as"}><select value={output} onChange={event => setOutput(event.target.value as "electronic" | "classic")}><option value="electronic">{isDe ? "E-Rechnung" : "Electronic invoice"}</option><option value="classic">{isDe ? "Klassisches PDF" : "Classic PDF"}</option></select></Field>
             {output === "electronic" && <div className={styles.profileField}><Field label={isDe ? "Rechnungsstandard" : "Invoice standard"}><select value={profile} onChange={event => setProfile(event.target.value as Profile)}>{profiles.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}</select></Field><p>{profileInfo?.description}</p>{profile.includes("xrechnung") && <Notice tone="info">{isDe ? "Käuferreferenz, Kontaktdaten des Verkäufers, Zahlungsmittel und elektronische Adressen mit Schema angeben." : "Include a buyer reference, seller contact details, payment means and electronic addresses with schemes."}</Notice>}{profile === "peppol-ubl" && <Notice tone="info">{isDe ? "Beide elektronischen Adressen sowie Käufer- oder Bestellreferenz angeben. Die Datei wird direkt heruntergeladen." : "Include both electronic addresses and a buyer or order reference. The file is downloaded for you to deliver."}</Notice>}</div>}
           </fieldset>
-          <button type="button" className={`button button-primary ${styles.exportButton}`} onClick={() => void exportInvoice()} disabled={busy}>{busy ? <LoaderCircle size={17} className="spinner" /> : <ArrowDownToLine size={17} />}{busy ? (isDe ? "Rechnung wird erstellt…" : "Preparing invoice…") : output === "classic" ? (isDe ? "PDF herunterladen" : "Download PDF") : (isDe ? "E-Rechnung exportieren" : "Export e-invoice")}</button>
+          <DisabledTooltip reason={busy ? (isDe ? "Bitte warten, die Rechnung wird gerade erstellt." : "Please wait while the invoice is being prepared.") : undefined} block>
+            <button type="button" className={`button button-primary ${styles.exportButton}`} onClick={() => void exportInvoice()} disabled={busy}>{busy ? <LoaderCircle size={17} className="spinner" /> : <ArrowDownToLine size={17} />}{busy ? (isDe ? "Rechnung wird erstellt…" : "Preparing invoice…") : output === "classic" ? (isDe ? "PDF herunterladen" : "Download PDF") : (isDe ? "E-Rechnung exportieren" : "Export e-invoice")}</button>
+          </DisabledTooltip>
           <p className={styles.exportHint}><CheckCheck size={13} /> {output === "electronic" ? (isDe ? "Gegen den gewählten Standard geprüft" : "Checked against your selected standard") : (isDe ? "Ein sauberes, versandfertiges PDF" : "A clean, ready-to-share PDF")}</p>
           {downloaded && <Notice tone="success">{isDe ? `${downloaded} heruntergeladen` : `Downloaded ${downloaded}`}</Notice>}
         </div>

@@ -9,6 +9,10 @@ import {useLocale} from './workspace-provider';
 export function PageHeading({eyebrow,title,description,actions}:{eyebrow?:string;title:string;description?:string;actions?:ReactNode}) {
   return <div className="page-heading"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}<h1>{title}</h1>{description && <p className="page-description">{description}</p>}</div>{actions && <div className="toolbar">{actions}</div>}</div>;
 }
+export function DisabledTooltip({reason,block=false,children}:{reason?:string;block?:boolean;children:ReactNode}) {
+  if (!reason) return <>{children}</>;
+  return <span className={`disabled-tooltip-wrap disabled-tooltip-has-reason${block ? ' disabled-tooltip-block' : ''}`} tabIndex={0} title={reason} aria-label={reason}>{children}<span className="disabled-tooltip-bubble" role="tooltip">{reason}</span></span>;
+}
 export function Field({label,error,hint,children,className=''}:{label:string;error?:string;hint?:string;children:ReactNode;className?:string}) {
   return <label className={`field ${className}`}><span className="field-label">{label}</span>{children}{hint && <span className="field-hint">{hint}</span>}{error && <span className="field-error">{error}</span>}</label>;
 }

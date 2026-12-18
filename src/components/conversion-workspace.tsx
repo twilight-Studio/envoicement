@@ -9,7 +9,7 @@ import type { ConversionCheckResponse } from "@/app/api/ai-check/route";
 import { InvoiceForm } from "@/components/invoice-form";
 import { PdfPreview } from "@/components/pdf-preview";
 import { SourceView } from "@/components/source-view";
-import { ApiError, Field, FileDropzone, Notice, PageHeading } from "@/components/ui";
+import { ApiError, DisabledTooltip, Field, FileDropzone, Notice, PageHeading } from "@/components/ui";
 import { useLocale, useWorkspace } from "@/components/workspace-provider";
 import styles from "./conversion.module.css";
 
@@ -227,6 +227,85 @@ export function ConversionWorkspace() {
   const preserveAvailable = xmlAvailable && !sourceXmlInvalid;
   const complete = preview !== null && isCompletePreview(preview);
   const canExport = !!pdf && !!inspection && reviewed && !busy && (mode === "preserve" ? preserveAvailable : complete);
+  const compatible = inspection ? compatibleProfiles(inspection) : [];
+  const sourceSyntax = inspection && inspection.source !== "pdf-text-or-ocr" ? inspection.view.syntax.toUpperCase() : "XML";
+  const hasDisabledPreserveProfiles = mode === "preserve" && compatible.length < profiles.length;
+  const preserveProfileDisabledReason = (profileLabel: string) =>
+    isDe
+      ? `${profileLabel} ist im Modus „Vorhandenes XML verwenden“ deaktiviert, da das Quell-XML (${sourceSyntax}) beibehalten wird. Wählen Sie „Angaben bearbeiten“, um in andere Formate zu konvertieren.`
+      : `${profileLabel} is disabled in "Use the existing XML" mode because the source XML (${sourceSyntax}) is kept unchanged. Switch to "Edit details and create new XML" to convert to other profiles.`;
+  const outputProfileTooltip = hasDisabledPreserveProfiles
+    ? isDe
+      ? "Einige Ausgabeprofile sind deaktiviert, weil nur zur Original-XML-Syntax kompatible Profile beibehalten werden können. Wechseln Sie oben zu „Angaben bearbeiten“, um alle Profile freizuschalten."
+      : "Some output profiles are disabled because only profiles matching the original XML syntax can be preserved. Choose \"Edit details and create new XML\" above to unlock all profiles."
+    : undefined;
+  const reviewDisabledReason =
+    busy !== null
+      ? isDe
+        ? "Bitte warten, bis der aktuelle Vorgang abgeschlossen ist."
+        : "Please wait until the current operation finishes."
+      : mode === "reviewed" && !complete
+        ? !preview
+          ? isDe
+            ? "Berechnen Sie zuerst unter „Bearbeitbare Rechnungsangaben“ eine Vorschau, bevor Sie die Prüfung bestätigen."
+            : "Calculate a preview under \"Editable invoice details\" first before confirming your review."
+          : preview.invoice_errors.length > 0
+            ? isDe
+              ? `Beheben Sie zuerst ${preview.invoice_errors.length} fehlende bzw. ungültige Angabe(n) unter „Bearbeitbare Rechnungsangaben“ und aktualisieren Sie die Vorschau.`
+              : `Fix the ${preview.invoice_errors.length} remaining field error(s) in \"Editable invoice details\" and refresh the preview first.`
+            : isDe
+              ? "Aktualisieren Sie zuerst die Vorschau unter „Bearbeitbare Rechnungsangaben“, damit Ihre Änderungen geprüft werden."
+              : "Click \"Refresh preview\" under \"Editable invoice details\" so the preview reflects your latest edits."
+        : mode === "preserve" && !preserveAvailable
+          ? isDe
+            ? "Das vorhandene XML hat die Validierung nicht bestanden und kann nicht unverändert übernommen werden."
+            : "The existing XML failed validation and cannot be preserved unchanged."
+          : undefined;
+  const exportDisabledReason =
+    busy !== null
+      ? isDe
+        ? "Bitte warten, die Rechnung wird gerade verarbeitet."
+        : "Please wait while the invoice is being processed."
+      : !pdf || !inspection
+        ? isDe
+          ? "Laden Sie zuerst eine PDF-Rechnung hoch und starten Sie die Prüfung."
+          : "Upload and inspect a PDF invoice first."
+        : mode === "reviewed" && !complete
+          ? !preview
+            ? isDe
+              ? "Vervollständigen Sie die bearbeitbaren Rechnungsangaben und berechnen Sie zuerst eine Vorschau."
+              : "Complete the editable invoice details and calculate a current preview first."
+            : preview.invoice_errors.length > 0
+              ? isDe
+                ? `Beheben Sie zuerst ${preview.invoice_errors.length} Fehler in den bearbeitbaren Rechnungsangaben und aktualisieren Sie die Vorschau.`
+                : `Resolve the ${preview.invoice_errors.length} field error(s) in editable invoice details and refresh the preview first.`
+              : isDe
+                ? "Berechnen Sie nach Ihren letzten Änderungen eine aktuelle Vorschau."
+                : "Refresh the preview after your latest edits to enable download."
+          : mode === "preserve" && !preserveAvailable
+            ? isDe
+              ? "Das vorhandene XML ist ungültig und kann nicht exportiert werden. Wechseln Sie in den Bearbeitungsmodus."
+              : "The uploaded XML failed validation and cannot be exported unchanged. Switch to edit mode."
+            : !reviewed
+              ? isDe
+                ? "Bestätigen Sie oben „Ich habe die Rechnung geprüft“, um den Download zu aktivieren."
+                : "Check \"I have reviewed the invoice\" above to confirm and enable download."
+              : undefined;
+  const preserveModeDisabledReason = !preserveAvailable
+    ? sourceXmlInvalid
+      ? isDe
+        ? "Deaktiviert, da das bereitgestellte XML die Rechnungsprüfung nicht bestanden hat."
+        : "Disabled because the supplied XML failed invoice validation."
+      : isDe
+        ? "Deaktiviert, da in dieser Datei kein wiederverwendbares XML gefunden wurde."
+        : "Disabled because no reusable XML was found in this document."
+    : undefined;
+  const reviewedModeDisabledReason =
+    draft === null
+      ? isDe
+        ? "Deaktiviert, da diese Quelle nicht zuverlässig in ein bearbeitbares Formular abgebildet werden konnte."
+        : "Disabled because this source could not be mapped into an editable draft."
+      : undefined;
   const selectedProfile = profiles.find(option => option.value === (mode === "reviewed" ? profile : reuseProfile));
   const fieldErrors: FieldError[] = error instanceof InvoiceApiError && Array.isArray(error.detail) ? error.detail : preview?.invoice_errors ?? [];
   const sourceLabel = inspection?.source === "supplied-xml"
@@ -311,8 +390,12 @@ export function ConversionWorkspace() {
             {inspection.warnings.length > 0 && <Notice tone="warning"><strong>{isDe ? `${inspection.warnings.length} ${inspection.warnings.length === 1 ? "Hinweis erfordert" : "Hinweise erfordern"} Ihre Aufmerksamkeit` : `${inspection.warnings.length} ${inspection.warnings.length === 1 ? "item needs" : "items need"} your attention`}</strong><ul className={styles.warnings}>{inspection.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}</ul></Notice>}
             {inspection.warnings.length === 0 && <Notice tone="info">{isDe ? "Keine Auslesewarnungen vorhanden. Prüfen Sie die Angaben dennoch vor dem Export anhand des PDFs." : "No extraction warnings were returned. Check the details against the PDF before exporting."}</Notice>}
             {xmlAvailable ? <fieldset className={styles.modeFieldset}><legend>{isDe ? "Welche Rechnungsdaten sollen verwendet werden?" : "Which invoice data should we use?"}</legend>
-              <label className={`${styles.modeOption} ${mode === "preserve" ? styles.selectedOption : ""}`}><input type="radio" name="conversion-mode" value="preserve" checked={mode === "preserve"} disabled={!preserveAvailable} onChange={() => { invalidate(false); setMode("preserve"); }} /><span><strong>{isDe ? "Vorhandenes XML verwenden" : "Use the existing XML"}</strong><small>{sourceXmlInvalid ? (isDe ? "Dieses XML hat die Prüfung nicht bestanden und kann nicht unverändert übernommen werden." : "This XML failed validation and cannot be used as it is.") : (isDe ? "Das bereitgestellte oder eingebettete XML unverändert behalten. Änderungen im Formular werden nicht exportiert." : "Keep the supplied or embedded XML unchanged. Changes to the editable form will not appear in the download.")}</small></span></label>
-              <label className={`${styles.modeOption} ${mode === "reviewed" ? styles.selectedOption : ""}`}><input type="radio" name="conversion-mode" value="reviewed" checked={mode === "reviewed"} disabled={draft === null} onChange={() => { invalidate(false); setMode("reviewed"); setEditorOpen(true); }} /><span><strong>{isDe ? "Angaben bearbeiten und neues XML erzeugen" : "Edit details and create new XML"}</strong><small>{isDe ? "Erkannte Felder korrigieren, neue Vorschau berechnen und XML für das gewählte Profil erzeugen." : "Correct the extracted fields, calculate a fresh preview, then generate XML for your chosen profile."}</small></span></label>
+              <DisabledTooltip reason={preserveModeDisabledReason} block>
+                <label className={`${styles.modeOption} ${mode === "preserve" ? styles.selectedOption : ""}`}><input type="radio" name="conversion-mode" value="preserve" checked={mode === "preserve"} disabled={!preserveAvailable} onChange={() => { invalidate(false); setMode("preserve"); }} /><span><strong>{isDe ? "Vorhandenes XML verwenden" : "Use the existing XML"}</strong><small>{sourceXmlInvalid ? (isDe ? "Dieses XML hat die Prüfung nicht bestanden und kann nicht unverändert übernommen werden." : "This XML failed validation and cannot be used as it is.") : (isDe ? "Das bereitgestellte oder eingebettete XML unverändert behalten. Änderungen im Formular werden nicht exportiert." : "Keep the supplied or embedded XML unchanged. Changes to the editable form will not appear in the download.")}</small></span></label>
+              </DisabledTooltip>
+              <DisabledTooltip reason={reviewedModeDisabledReason} block>
+                <label className={`${styles.modeOption} ${mode === "reviewed" ? styles.selectedOption : ""}`}><input type="radio" name="conversion-mode" value="reviewed" checked={mode === "reviewed"} disabled={draft === null} onChange={() => { invalidate(false); setMode("reviewed"); setEditorOpen(true); }} /><span><strong>{isDe ? "Angaben bearbeiten und neues XML erzeugen" : "Edit details and create new XML"}</strong><small>{isDe ? "Erkannte Felder korrigieren, neue Vorschau berechnen und XML für das gewählte Profil erzeugen." : "Correct the extracted fields, calculate a fresh preview, then generate XML for your chosen profile."}</small></span></label>
+              </DisabledTooltip>
             </fieldset> : <p className={styles.workflowHint}>{isDe ? "Kein Rechnungs-XML gefunden. Prüfen Sie die erkannten Felder unten, um eines zu erzeugen." : "No invoice XML was found. Review the extracted fields below to create one."}</p>}
             {sourceXmlInvalid && <Notice tone="warning"><strong>{isDe ? "Das hochgeladene XML ist ungültig und kann nicht direkt übernommen werden." : "The uploaded XML failed validation, so it cannot be preserved."}</strong><ul className={styles.warnings}>{sourceValidation?.issues.filter(issue => issue.severity === "error").slice(0, 3).map((issue, index) => <li key={`${issue.code}-${index}`}><b>{issue.code}</b> — {issue.message}</li>)}</ul><p>{isDe ? "Entfernen Sie das XML, um die im PDF eingebetteten Daten zu nutzen, oder korrigieren Sie die Angaben im Bearbeitungsmodus." : "Remove the XML to use the data embedded in the PDF, or correct the reviewed details and create new XML."}</p></Notice>}
             {sourceValidationError && <Notice tone="warning">{isDe ? "Das bereitgestellte XML konnte noch nicht geprüft werden. Beim Export wird es vor dem Download validiert." : "The supplied XML could not be checked yet. Export will validate it before any download."}</Notice>}
@@ -323,15 +406,42 @@ export function ConversionWorkspace() {
             <div className={styles.sectionHeading}><div><span className="eyebrow">{isDe ? "03 / FERTIGE DATEI" : "03 / FINISHED FILE"}</span><h2 id="export-heading">{isDe ? "Ausgabe wählen" : "Choose the output"}</h2></div><span className={styles.smallIcon}><Download size={20} /></span></div>
             <p className={styles.exportLead}>{isDe ? "Profil wählen, Rechnung bestätigen und konvertierte Datei herunterladen." : "Choose a profile, confirm the invoice, then download the converted file."}</p>
             <Field label={isDe ? "Ausgabeprofil" : "Output profile"} hint={mode === "preserve" && reuseProfile === "auto" ? automaticOutput : selectedProfile?.description}>
-              {mode === "reviewed" ? <select value={profile} onChange={event => { invalidate(false); setProfile(event.target.value as Profile); }}>{profiles.map(option => <option key={option.value} value={option.value}>{option.label} · {option.format}</option>)}</select> : <select value={reuseProfile} onChange={event => { invalidate(false); setReuseProfile(event.target.value as Profile | "auto"); }}><option value="auto">{isDe ? "Automatisch · passendes Profil beibehalten" : "Automatic · preserve matching profile"}</option>{profiles.filter(option => compatibleProfiles(inspection).includes(option.value)).map(option => <option key={option.value} value={option.value}>{option.label} · {option.format}</option>)}</select>}
+              {mode === "reviewed" ? (
+                <select value={profile} onChange={event => { invalidate(false); setProfile(event.target.value as Profile); }}>
+                  {profiles.map(option => <option key={option.value} value={option.value}>{option.label} · {option.format}</option>)}
+                </select>
+              ) : (
+                <DisabledTooltip reason={outputProfileTooltip} block>
+                  <select value={reuseProfile} onChange={event => { invalidate(false); setReuseProfile(event.target.value as Profile | "auto"); }}>
+                    <option value="auto">{isDe ? "Automatisch · passendes Profil beibehalten" : "Automatic · preserve matching profile"}</option>
+                    {profiles.map(option => {
+                      const isCompatible = compatible.includes(option.value);
+                      return (
+                        <option
+                          key={option.value}
+                          value={option.value}
+                          disabled={!isCompatible}
+                          title={!isCompatible ? preserveProfileDisabledReason(option.label) : undefined}
+                        >
+                          {option.label} · {option.format}{!isCompatible ? (isDe ? " (nicht kompatibel)" : " (incompatible)") : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </DisabledTooltip>
+              )}
             </Field>
             <p className={styles.exportStatus}><strong>{isDe ? `${outputFormat}-Ausgabe` : `${outputFormat} output`}</strong><span>{mode === "preserve" ? outputFormat === "PDF" ? (isDe ? "Originalseiten mit unverändert angehängtem XML" : "Original pages with unchanged XML attached") : (isDe ? "Original-XML, unverändert" : "Original XML, unchanged") : outputFormat === "PDF" ? (isDe ? "Originalseiten mit neu erzeugtem XML" : "Original pages with newly generated XML") : (isDe ? "Neues XML aus den geprüften Feldern" : "New XML from the reviewed fields")}</span></p>
-            <label className={styles.reviewCheckbox}><input type="checkbox" checked={reviewed} disabled={busy !== null || (mode === "reviewed" ? !complete : !preserveAvailable)} onChange={event => setReviewed(event.target.checked)} /><span><strong>{isDe ? "Ich habe die Rechnung geprüft" : "I have reviewed the invoice"}</strong><small>{isDe ? `Ich habe das Original-PDF mit ${mode === "preserve" ? "dem strukturierten Original-XML" : "den geprüften Angaben und berechneten Summen"} einschließlich Warnungen, unbekannter Werte und eventueller Abweichungen verglichen.` : `I compared the original PDF with ${mode === "preserve" ? "the original structured XML" : "the reviewed details and calculated totals"}, including warnings, unknown values, and any differences.`}</small></span></label>
+            <DisabledTooltip reason={reviewDisabledReason} block>
+              <label className={styles.reviewCheckbox}><input type="checkbox" checked={reviewed} disabled={busy !== null || (mode === "reviewed" ? !complete : !preserveAvailable)} onChange={event => setReviewed(event.target.checked)} /><span><strong>{isDe ? "Ich habe die Rechnung geprüft" : "I have reviewed the invoice"}</strong><small>{isDe ? `Ich habe das Original-PDF mit ${mode === "preserve" ? "dem strukturierten Original-XML" : "den geprüften Angaben und berechneten Summen"} einschließlich Warnungen, unbekannter Werte und eventueller Abweichungen verglichen.` : `I compared the original PDF with ${mode === "preserve" ? "the original structured XML" : "the reviewed details and calculated totals"}, including warnings, unknown values, and any differences.`}</small></span></label>
+            </DisabledTooltip>
             {mode === "reviewed" && !complete && <p className={styles.workflowHint}>{isDe ? <>Vervollständigen Sie die <a href="#reviewed-details" onClick={() => setEditorOpen(true)}>bearbeitbaren Rechnungsangaben</a> und berechnen Sie eine aktuelle Vorschau, um den Download freizuschalten.</> : <>Complete the <a href="#reviewed-details" onClick={() => setEditorOpen(true)}>editable invoice details</a> and calculate a current preview to enable download.</>}</p>}
             {mode === "preserve" && sourceXmlInvalid && <Notice tone="warning">{isDe ? "Das bereitgestellte XML verstößt gegen Rechnungsregeln. Entfernen Sie es oder korrigieren Sie die Angaben im Bearbeitungsmodus." : "The supplied XML fails invoice rules, so export is unavailable. Remove it to use the PDF’s embedded XML, or fix the invoice in reviewed mode."}</Notice>}
             {error != null && errorContext === "export" && <ApiError error={error} />}
             {success && <Notice tone="success">{success}</Notice>}
-            <button className={`button button-primary ${styles.exportButton}`} onClick={exportInvoice} disabled={!canExport}>{busy === "export" ? <Loader2 className="spinner" size={17} /> : <Download size={17} />}{busy === "export" ? (isDe ? "Rechnung wird konvertiert…" : "Converting invoice…") : (isDe ? "Konvertieren & herunterladen" : "Convert & download")}<ArrowRight size={16} /></button>
+            <DisabledTooltip reason={exportDisabledReason} block>
+              <button className={`button button-primary ${styles.exportButton}`} onClick={exportInvoice} disabled={!canExport}>{busy === "export" ? <Loader2 className="spinner" size={17} /> : <Download size={17} />}{busy === "export" ? (isDe ? "Rechnung wird konvertiert…" : "Converting invoice…") : (isDe ? "Konvertieren & herunterladen" : "Convert & download")}<ArrowRight size={16} /></button>
+            </DisabledTooltip>
             {outputFormat === "PDF" && <p className={styles.exportNote}>{isDe ? "Die PDF-Ausgabe behält Ihre hochgeladenen Seiten bei. Die PDF/A-Normalisierung kann die Darstellung leicht verändern; prüfen Sie das Ergebnis." : "PDF output retains your uploaded pages. PDF/A normalization can change their rendering; check the downloaded result."}</p>}
           </section>
 

@@ -7,7 +7,7 @@ import { api, saveDownload } from "@/lib/api";
 import type { BatchValidation, InvoiceView, RuleIssue, ValidationResult } from "@/lib/invoice-api";
 import type { EuValidationResult } from "@/app/api/validate-eu/route";
 import type { Locale } from "@/lib/i18n";
-import { ApiError, EmptyState, FileDropzone, Notice, PageHeading } from "@/components/ui";
+import { ApiError, DisabledTooltip, EmptyState, FileDropzone, Notice, PageHeading } from "@/components/ui";
 import { useLocale, useWorkspace } from "@/components/workspace-provider";
 import { SourceView } from "./source-view";
 import styles from "./document-tools.module.css";
@@ -176,10 +176,12 @@ export function ValidationWorkspace() {
       <div className={styles.sectionHeader}>
         <div><p className="eyebrow">{isDe ? "Prüfergebnis" : "Validation result"}</p><h2>{files[0]?.name}</h2></div>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-          <button type="button" className="button button-secondary" disabled={euBusy || (/\.pdf$/i.test(sourceFile?.name || "") && !view?.attachments.some(a => a.embedded))} onClick={() => void runOfficialEuCheck()}>
-            {euBusy ? <LoaderCircle size={15} className={styles.spin} /> : <Globe size={15} />}
-            {euBusy ? (isDe ? "EU-Prüfung läuft…" : "Checking with EU ITB…") : (isDe ? "Offizielle EU-Prüfung (EC ITB)" : "Official EU Check (EC ITB)")}
-          </button>
+          <DisabledTooltip reason={euBusy ? (isDe ? "Die EU-Prüfung läuft gerade." : "EU Test Bed validation is currently running.") : (/\.pdf$/i.test(sourceFile?.name || "") && !view?.attachments.some(a => a.embedded)) ? (isDe ? "Dieses PDF enthält kein eingebettetes XML. Die EU-Prüfung unterstützt nur XML- oder ZUGFeRD-Dateien." : "This plain PDF has no embedded XML. Official EU Test Bed only checks XML or ZUGFeRD PDFs.") : undefined}>
+            <button type="button" className="button button-secondary" disabled={euBusy || (/\.pdf$/i.test(sourceFile?.name || "") && !view?.attachments.some(a => a.embedded))} onClick={() => void runOfficialEuCheck()}>
+              {euBusy ? <LoaderCircle size={15} className={styles.spin} /> : <Globe size={15} />}
+              {euBusy ? (isDe ? "EU-Prüfung läuft…" : "Checking with EU ITB…") : (isDe ? "Offizielle EU-Prüfung (EC ITB)" : "Official EU Check (EC ITB)")}
+            </button>
+          </DisabledTooltip>
           <ValidationStatus valid={validation.valid} />
         </div>
       </div>
